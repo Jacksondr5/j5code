@@ -7,7 +7,13 @@ J5 Code is a fork of [T3 Code](https://github.com/pingdotgg/t3code), a minimal G
 Every change lands in one of three zones. Work out which one before you start, because the rules differ.
 
 1. **J5's domain.** The features listed in the [J5 overview](docs/j5/product/overview.md) and the code under `apps/*/src/j5` and `packages/*/src/j5`. Build freely here, under the [J5 principles](docs/j5/product/principles.md) and the feature definitions in `docs/j5/product/`.
-2. **Where J5 touches upstream's code.** J5 code has to be reached from, or placed inside, a file upstream owns. Put J5 code in J5-owned files, keep the edit to the upstream file as small as possible, and record it in [`FORK.md`](FORK.md) in the same PR.
+2. **Where J5 touches upstream's code.**
+   - J5 code lives in J5-owned files.
+   - The edit to an upstream file is the smallest seam that reaches it.
+   - Never guard, fix or tidy upstream's code.
+
+   Before you edit an upstream file, read [Editing upstream files](docs/j5/process/editing-upstream-files.md).
+
 3. **Upstream's product.** Anything not in J5's domain is upstream's: provider adapters, orchestration, the sidebar, settings, the composer, persistence, and everything else T3 Code does. Changing, overriding, or extending **what upstream's product does** is not your call. Bring the human:
    - what upstream does today;
    - what the change would do instead;
@@ -36,7 +42,8 @@ Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to ho
 - **Error out instead of building machinery for rare cases.** Guards, retries, reconciliation sweeps, and extra states for edge cases that are rare or nearly impossible cost more than they return. Fail visibly and let the person fix it.
 - **Prefer giving the person and agents a tool to repair a problem** over making the platform recover on its own.
 - **Follow upstream** for shared concepts: its names, its semantics (settle, archive, runtime modes), and its UI conventions. Measure an upstream surface before inventing a style.
-- **Don't fix or guard upstream's behavior without evidence it hits J5.** Correctness and edge cases aren't enough. Before calling a finding blocking, ask whether it is J5's bug or upstream's behavior reached through J5, and check how often it really happens: the developer's live database can be read, read-only. Keep review findings to J5's code and to the choice between following upstream and diverging. Send problems with upstream's own design to the give-back list, not to J5 work. Editing an upstream file to extend a J5 feature is fine.
+- **Don't fix or guard upstream's behavior without evidence it hits J5.** Correctness and edge cases aren't enough. Before calling a finding blocking, ask whether it is J5's bug or upstream's behavior reached through J5, and check how often it really happens: the developer's live database can be read, read-only. Keep review findings to J5's code and to the choice between following upstream and diverging. Send problems with upstream's own design to the give-back list, not to J5 work.
+- **Reviewing an upstream file.** For human, agent and bot reviewers. In an upstream file, ask only: could this edit be smaller, or live in a J5 file? Never request guards, null checks, retries, validation, refactors or tests there. Never ask for a J5 test to be moved into an upstream test file. A PR that shrinks the diff from the pin is good.
 - **J5 skills link to upstream's skills;** don't edit upstream's skills in place.
 
 The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
@@ -73,12 +80,12 @@ The most common defect in this repo is a change that works on the path you teste
 
 - **Entry points.** A behavior reachable from the chat view is usually also reachable from Settings, the command palette, and a keybinding. Fixing one is not fixing the feature.
 - **Clients.** Web, desktop (wraps web, adds Electron shell/IPC), and mobile (React Native, separate navigation). Shared logic lives in `packages/client-runtime`.
-- **Providers.** Codex, Claude, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, and ACP Registry each have an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here". For J5 features, Codex, Claude, and Cursor are the priority: support and test them first, and the rest are a lower priority. Priority isn't parity: where an adapter can't support a feature without changing upstream's adapter (zone 3), record "not supported here" for it.
+- **Providers.** Codex, Claude, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, and ACP Registry each have an adapter. Provider-shaped features need a decision per adapter, even if the decision is "not supported here". For J5 features, Codex, Claude, Cursor, and Antigravity are the priority: support and test them first, and the rest are a lower priority. Priority isn't parity: where an adapter can't support a feature without changing upstream's adapter (zone 3), record "not supported here" for it.
 - **Agents.** A capability a person can trigger is usually one an agent should reach through MCP tools, and scheduled tasks run the same paths. That only works when it is a service method, not handler code.
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server, web, mobile, and desktop all follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel behave differently. Multi-device and multi-environment cases are real.
-- **Languages.** User-facing text ships in every locale, J5's included: wrap it as [Translating the UI](docs/internals/i18n.md) says (`t3code/no-untranslated-copy` checks `src/j5` too), then translate the new keys in `apps/{web,mobile,desktop}/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it).
+- **Languages.** User-facing text ships in every locale, J5's included: wrap it as [Translating the UI](docs/internals/14_i18n.md) says (`t3code/no-untranslated-copy` checks `src/j5` too), then translate the new keys in `apps/{web,mobile,desktop}/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
 
 ## Dev servers
@@ -88,7 +95,7 @@ The most common defect in this repo is a change that works on the path you teste
 - `vp run dev` starts server and web. In a worktree, state defaults to that worktree's gitignored `.j5code`, which deliberately outranks an ambient `J5CODE_HOME` so you cannot land on shared state by accident. An explicit `--home-dir` still wins. A plain `git clone` is not a worktree: with `J5CODE_HOME` unset (rule 3), it shares `~/.j5code/dev` with the main checkout. To isolate one, run `vp run dev --home-dir <clone>/.j5code`.
 - Ports derive from the worktree path and are stable across restarts, but read the real ones from the `[dev-runner]` line since occupied ports shift. Confirm its `baseDir=` points inside your worktree.
 - Sharing over the tailnet is three steps: run `vp run dev --share` in the background, wait for the `pairingUrl:` line in its output, then give that full URL to an unpaired browser. Do not wire up `tailscale serve` by hand, open the URL yourself, or consume the user's pairing link. A browser with the reusable dev cookie can use the bare origin. If a normal one-time token was consumed, mint a fresh one with `node apps/server/src/bin.ts pair --person "<owner name>"`, or with `--email "<owner's account email>"` once the owner has a J5 Connect account. It carries the same permissions as the startup URL, Connections settings included.
-- To reuse web dev auth across worktrees, configure one fixed `T3CODE_DEV_AUTH_TOKEN` in the main checkout's gitignored `.env`. The `t3.json` setup links that file into worktrees. Never commit or publish the token or a startup URL. See [Reusable dev credential](docs/operations/development.md#reusable-dev-credential).
+- To reuse web dev auth across worktrees, configure one fixed `T3CODE_DEV_AUTH_TOKEN` in the main checkout's gitignored `.env`. The `t3.json` setup links that file into worktrees. Never commit or publish the token or a startup URL. See [Reusable dev credential](docs/operations/00_development.md#reusable-dev-credential).
 - A dev server sends no usage events by default. To check analytics, start it with `T3CODE_TELEMETRY_ENABLED=true` and `J5CODE_TELEMETRY_TAG=<a unique label>`, then filter on the `telemetryTag` property in the "J5 Code Dev" PostHog project. An opted-in dev server sends there, not to the real project; a `T3CODE_POSTHOG_KEY` in your shell or `.env` overrides that, so leave it unset.
 - Stop what you started, by the PID you tracked. See rule 1. `vp` does not pass SIGTERM on, so signalling the `vp run dev` PID alone leaves Vite and the server running. Stop the background task with your harness's own stop, which ends the whole tree.
 - Run dev servers, Metro, and builds from your own shell so they end with your session. Do not detach them with `systemd-run`, `nohup`, `setsid`, or `tmux` unless the developer asks for one that outlives the session. Detached servers ran for weeks and filled RAM and swap. The dev runner stops itself above `--memory-limit-gb` (half of RAM, at most 16 GiB) on Linux.
@@ -128,12 +135,12 @@ A copy of real data is for a server the developer will use, or for rehearsing a 
 - Before you push, run `vp run check:changed`. It runs CI's fast checks for changed files (format, lint, knip, typecheck of affected packages and dependents, tests beside changes, and the cross-file checks those miss) against the merge base with `origin/j5/main`. CI still runs the full test suites.
 - Use `vp run typecheck` in the package you changed; it caches per package. Each package runs `effect-tsgo tsrs --noEmit`, the Rust TypeScript 7 checker with Effect's diagnostics built in. There is no `typescript` package to run.
 - Run `node -e` snippets from `apps/server` or the owning package. `effect` does not resolve from the repo root.
-- Proof for a bug fix depends on the bug. Logic, data, state, and protocol bugs get a failing test first (the fewest that fail on `j5/main` for that reason, in an existing case of the module's test file where one fits), then the fix. Purely visual bugs (spacing, colour, alignment, a layout shift) get before/after captures as their proof and no test: do not add UI tests for nitpicks, and do not ask for one in review when a capture already shows it. A server-only fix with no visible surface ships the test plus a short runtime transcript.
+- Proof for a bug fix depends on the bug. Logic, data, state, and protocol bugs get a failing test first (the fewest that fail on `j5/main` for that reason, in an existing case of the module's J5-owned test file where one fits), then the fix. Purely visual bugs (spacing, colour, alignment, a layout shift) get before/after captures as their proof and no test: do not add UI tests for nitpicks, and do not ask for one in review when a capture already shows it. A server-only fix with no visible surface ships the test plus a short runtime transcript.
 - Test behavior that can break, such as orchestration and event-sourcing, provider protocol translation, auth and permission guards, persistence and migrations, external-format parsing, race fixes, and the logic a bug fix changed. Leave out tests for what types already guarantee, trivial logic, copy text, smoke runs, mock-call mirrors, callback wiring, and props rendered to static markup.
-- Extend before you add. When an existing test or table covers the behavior, add a row or an assertion there. Write a new `it` only when no case fits.
+- Extend before you add, inside J5-owned test files only. When an existing test or table there covers the behavior, add a row or an assertion there. Write a new `it` only when no case fits.
 - Test at one layer: the lowest one that fails on `j5/main`. Do not repeat the case in a wrapper test, at each call site, or in web and mobile copies of the same logic.
 - Write a browser test only for behavior that needs a real browser: layout and scrolling, focus and pointer input, real workers, or a component wired to its hooks. Logic a component calls gets a unit test beside it (`*.logic.test.ts`). A browser test file spends seconds in CI loading its module graph before its first test runs; a unit test takes milliseconds.
-- [Testing](docs/internals/testing.md) carries upstream's version of these test rules, plus review guidance, for review bots.
+- [Testing](docs/internals/15_testing.md) carries upstream's version of these test rules, plus review guidance, for review bots.
 - **Do not run repo-wide checks.** No `vp check`, no `vp run -r test`, no `vp run -r typecheck` unless asked. CI owns the full suite.
 - Backend behavior changes ship with focused tests for that behavior.
 - The server is event-sourced, and side effects run after the command commits. Wait on typed receipts, drain the effect worker (`OrchestrationEffectWorkerV2.drain`), or await the specific persisted event or `Deferred` that marks the milestone. Never wait on sleeps or polling. A test that needs a timeout to pass is wrong. Concretely:
@@ -162,7 +169,7 @@ A copy of real data is for a server the developer will use, or for rehearsing a 
   });
   ```
 
-- User-visible frontend changes should get one integrated pass in a real client: `test-t3-app` for web, `test-t3-mobile` for mobile. The primary agent does this once after integrating. Subagents do not launch their own dev servers.
+- User-visible frontend changes should get one integrated pass in a real client: `test-t3-app` for web, `test-t3-mobile` for mobile. The primary agent does this once after integrating. Subagents do not launch their own dev servers. Inspect the rendered result and walk the flow as a user using the feature—checking layout, visual hierarchy, and ergonomics—and fix anything rough until you are satisfied before handing back.
 - When you are asked or authorized to live-test, the `j5-live-test` skill sets up a safe server and says what to cover and how to report.
 
 - Real agent turns cost money. To watch a turn stream through the pipeline and UI, use the free `Replay (dev)` provider that `vp run dev` registers; [test-t3-app](.agents/skills/test-t3-app/SKILL.md) shows how to start one. Use a real provider only when the change depends on that provider's behavior, and then pick its cheapest model, such as Haiku for Claude or Luna for Codex.
@@ -192,7 +199,7 @@ Most code changes do not need a documentation change. Agents can read the code.
 - **J5's docs live under `docs/j5/`.** [How the J5 docs are organized](docs/j5/process/docs.md) says what goes where. Feature definitions in `docs/j5/product/` are rewritten, never appended to.
 - **User docs** help users accomplish tasks. Give each major feature a concise section explaining what it does, how to start, and anything unintuitive. A settings path is useful; descriptions of visible buttons, icons, layouts, animations, or every UI state are not. Keep them in the shipped product's voice, without implementation details or contributor tooling. J5's go in `docs/j5/user/`; `docs/user/` is upstream's.
 - **Upstream's docs** (`docs/user/`, `docs/internals/`, `docs/operations/`, `docs/README.md`) are upstream's. J5 doesn't add files there or edit them, not even to correct a name, path, or command for J5. J5's own go under `docs/j5/`; where J5 differs from an upstream user guide, [Using T3 Code's guides](docs/j5/user/t3-code-guides.md) says so.
-- Do not document every feature, enumerate fields or methods, narrate control flow, maintain file catalogs, or append PR summaries. Types, tests, and code already record the implementation.
+- Do not document every feature, enumerate fields, methods, constants, timeouts, or migration numbers, narrate control flow, maintain file catalogs, or append PR summaries. Anything that can drift will drift; types, tests, and code already record the implementation. The glossary defines shared vocabulary; it is not a feature index.
 - A local reason the code can't show goes in a short nearby code comment. Link to the relevant source instead of copying it.
 - When a documented decision or constraint changes, rewrite or remove the affected text. Do not append another account of the new behavior.
 
@@ -208,24 +215,24 @@ Clients send typed WebSocket requests. The server turns them into _commands_. Th
 
 J5 adds its own layer on top: a communication ledger for each project, with its own migrations, agent-to-agent delivery, and an MCP toolkit that agents call. The [J5 overview](docs/j5/product/overview.md) maps it.
 
-Upstream's architecture and its constraints: `docs/internals/overview.md`. Upstream's glossary with file links: `docs/internals/glossary.md`
+Upstream's architecture and its constraints: `docs/internals/01_architecture.md`. Upstream's glossary with file links: `docs/internals/00_glossary.md`
 
 ## Where code lives
 
-- `apps/server` - WebSocket, orchestration, providers, checkpointing. Effect-heavy: read [Effect services](docs/internals/effect-services.md) before adding server code, and `.repos/effect/LLMS.md` for the Effect library itself. J5's server code is `apps/server/src/j5`.
-- `apps/web` - React/Vite UI. `apps/desktop` wraps it, `apps/mobile` is React Native, `apps/marketing` is the site. J5's UI is under each app's `src/j5`.
+- `apps/server` - WebSocket, orchestration, providers, checkpointing. Effect-heavy: read [Effect services](docs/internals/02_effect-services.md) before adding server code, and `.repos/effect/LLMS.md` for the Effect library itself. J5's server code is `apps/server/src/j5`.
+- `apps/web` - React/Vite UI. `apps/desktop` wraps it, `apps/mobile` is React Native, `apps/j5-marketing` is the site (`apps/marketing` is upstream's, left unbuilt). J5's UI is under each app's `src/j5`.
 - `packages/contracts` - Effect/Schema contracts plus small derived helpers. No heavy runtime logic. J5 contracts are `packages/contracts/src/j5`.
 - `packages/shared` - shared runtime utils, subpath exports, no barrel.
 - `packages/client-runtime` - client code shared by web and mobile.
 - `.repos/` - vendored read-only references. Prefer their patterns over invented ones. Never edit or import from them. Sync with `vpr sync:repos` when bumping the matching dependency. If it is missing (sparse checkout), read a file with `git show origin/j5/main:.repos/<path>`.
-- `FORK.md` - every place J5 edits an upstream-owned file, and the runbook for advancing to a new upstream version.
+- `FORK.md` - the rules for J5's edits to upstream-owned files, the current pin, and the runbook for advancing to a new upstream version. `fork/cases/` holds one file per place J5 edits an upstream-owned file; `vp run fork:why <path>` looks one up.
 
 ## Taste
 
 - Complexity belongs at the adapter boundary. Orchestration stays pure, UI stays dumb.
 - Client mutations use `createEnvironmentRpcCommand`. Add protected methods to `CLIENT_GUARDED_RPC_SCOPES` in contracts and use the command's `permissionAtom` for UI availability. Grants are checked at execution against the destination environment; the server remains authoritative. Keep raw RPC clients inside `rpc/`, and extend the permission behavior tests when adding a protected method.
-- Server features are services; transports stay thin. A `ws.ts` RPC handler, HTTP route, or MCP tool decodes input, calls one service method, and maps errors. See [Effect services](docs/internals/effect-services.md).
-- `apps/web/src/components/ui` exports own their look. Pick a `variant` or `size`; do not restyle one with `className`. If none fits and the look is a generic concept, add a variant to the component; a look that belongs to one feature stays in that feature's own component, not in `components/ui`. Layout classes (width, flex, margin, position) belong on the parent. `shadcn/no-restyle` fails lint on violations. See [Web UI](docs/internals/web-ui.md).
+- Server features are services; transports stay thin. A `ws.ts` RPC handler, HTTP route, or MCP tool decodes input, calls one service method, and maps errors. See [Effect services](docs/internals/02_effect-services.md).
+- `apps/web/src/components/ui` exports own their look. Pick a `variant` or `size`; do not restyle one with `className`. If none fits and the look is a generic concept, add a variant to the component; a look that belongs to one feature stays in that feature's own component, not in `components/ui`. Layout classes (width, flex, margin, position) belong on the parent. `shadcn/no-restyle` fails lint on violations. See [Web UI](docs/internals/10_web-ui.md).
 - Reusable Effect functions use `Effect.fn("Service.operation")` with a stable span name, not a function wrapping `Effect.gen`. Keep `Effect.gen` for inline programs and layer construction. Use `Effect.fnUntraced` only when spans would be too frequent (stream chunks, per-event projection, tight loops) or duplicate an existing tracing boundary; explain that choice nearby. Named `Effect.fn` creates a span; the unnamed form does not. Preserve existing span names and options, and pass combinators as additional function-builder arguments. `t3code/prefer-effect-fn` enforces it.
 - Inferred types over annotations. `any` is the enemy.
 - Default to no comment. Write one only for a constraint, an external quirk, or an invariant the code can't show, in one line where you can and four at most. Don't restate names or signatures, narrate steps, record history, or explain the fix you just made; the PR carries that. `t3code/no-low-value-comments` enforces the length cap and the mechanical cases.

@@ -108,6 +108,90 @@ it.effect("holds a worktree spawn's brief as preparing until ThreadLaunch releas
   }).pipe(Effect.provide(spawnLayer(harness)));
 });
 
+// A spawn's brief names no thread that asked for it, so upstream judges the new agent's own modes
+// for the project's setup script: Full access in the default interaction mode, or none.
+it.effect(
+  "a spawned agent's worktree gets the project's setup script by the agent's own modes",
+  () => {
+    const harness = makeHarness({
+      createWorktree: (input) =>
+        Effect.succeed({
+          worktree: {
+            path: `/repo-worktrees/${input.newRefName}`,
+            refName: input.newRefName,
+            headSha: "abc",
+          },
+        } as never),
+    });
+    const cases = [
+      {
+        requestKey: "full",
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        setupRuns: true,
+      },
+      {
+        requestKey: "below",
+        runtimeMode: "auto-accept-edits",
+        interactionMode: "default",
+        setupRuns: false,
+      },
+      {
+        requestKey: "planning",
+        runtimeMode: "full-access",
+        interactionMode: "plan",
+        setupRuns: false,
+      },
+    ] as const;
+    return Effect.gen(function* () {
+      const threads = yield* ThreadManagementService;
+      const spawns = yield* SpawnWorkspaceService;
+      const spawned = (requestKey: string) => ({
+        providerSessionId: "provider-session:spawn-setup",
+        requestKey,
+      });
+      for (const { requestKey, runtimeMode, interactionMode } of cases) {
+        const input = spawned(requestKey);
+        const id = spawnThreadId(input);
+        yield* threads.dispatch({
+          type: "thread.create",
+          createdBy: "agent",
+          creationSource: "mcp",
+          commandId: spawnCreateCommandId(input, "worktree"),
+          threadId: id,
+          projectId,
+          title: requestKey,
+          modelSelection,
+          runtimeMode,
+          interactionMode,
+          branch: null,
+          worktreePath: null,
+        });
+        yield* spawns.startBrief({
+          workspace: { type: "worktree", baseRef: "main", startFromOrigin: false },
+          stableInput: input,
+          ledgerProjectId,
+          projectId,
+          threadId: id,
+          title: requestKey,
+          messageId: spawnMessageId(input),
+          text: "Build the fix and report back.",
+          modelSelection,
+          runtimeMode,
+          interactionMode,
+        });
+        const projection = yield* firstRunReaches(id, new Set(["starting"]));
+        assert.notExists(projection.messages[0]?.senderThreadId);
+      }
+      const ranFor = new Set(harness.runSetup.mock.calls.map(([input]) => input.threadId));
+      assert.deepStrictEqual(
+        cases.map(({ requestKey }) => [requestKey, ranFor.has(spawnThreadId(spawned(requestKey)))]),
+        cases.map(({ requestKey, setupRuns }) => [requestKey, setupRuns]),
+      );
+    }).pipe(Effect.provide(spawnLayer(harness)));
+  },
+);
+
 it.effect("a message sent while the worktree is still being created waits for it", () =>
   Effect.gen(function* () {
     const checkoutStarted = yield* Deferred.make<void>();

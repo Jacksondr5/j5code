@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participant-identity";
+import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participantIdentity";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
@@ -27,7 +27,7 @@ export const useConnectedEnvironmentIds = (): ReadonlySet<EnvironmentId> => {
 };
 
 /**
- * Names for the ids on screen, kept per server and paired credential, so a revisit or a new
+ * Names for the ids on screen, kept per server, so a revisit or a new
  * sender never drops the names already shown. They are read again as the screen mounts or
  * reconnects; a read sent before the environment connects fails, so it waits for the connection.
  */

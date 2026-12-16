@@ -7,10 +7,13 @@ import {
   OrchestrationV2AgentPersonaCatalog,
   OrchestrationV2ShellSnapshot,
   type ServerProvider,
+  EnvironmentId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
+import { presentThreadShell } from "../state/models.ts";
+import { v2ThreadShell } from "../state/orchestrationV2TestFixtures.ts";
 import { agentPersonaMentionItems } from "./agentMentions.ts";
 
 import {
@@ -22,7 +25,6 @@ import {
   agentPersonaOriginLabel,
   agentPersonaUsageById,
   formatAgentPersonaDuration,
-  presentAgentHandoff,
   presentAgentPersonaUsage,
   draftAgentAssignmentPreview,
   composerModelSelectionForThread,
@@ -1196,29 +1198,6 @@ describe("blocked reasons and folder status", () => {
   });
 });
 
-describe("handoffs recorded by older runs", () => {
-  it("still presents a stored written, pending or missing handoff with its logical artifact path", () => {
-    const base = {
-      threadId: "8f3a2c1d-0000-4000-8000-000000000000",
-      projectId: "project",
-      personaId: "critic",
-      artifact: "ReviewHandoff",
-      path: "handoffs/critic/ReviewHandoff-8f3a2c1d.md",
-      runId: null,
-      checkedAt: "2026-09-14T00:00:00.000Z",
-    } as const;
-    const written = presentAgentHandoff({ ...base, status: "written" } as never);
-    expect(written.tone).toBe("success");
-    expect(written.logicalPath).toBe("artifacts/handoffs/critic/ReviewHandoff-8f3a2c1d.md");
-    expect(presentAgentHandoff({ ...base, status: "nudged" } as never).label).toBe(
-      "ReviewHandoff pending",
-    );
-    const missing = presentAgentHandoff({ ...base, status: "missing" } as never);
-    expect(missing.tone).toBe("error");
-    expect(missing.detail).toContain("incomplete");
-  });
-});
-
 describe("composerModelSelectionForThread", () => {
   const codexHigh = {
     instanceId: ProviderInstanceId.make("codex"),
@@ -1520,4 +1499,23 @@ it("adds only an unused model whose driver enforces the selected access", () => 
   expect(nextAgentPersonaModelChoice(choices, [], undefined)).toBeUndefined();
   const fullAccess = providers.map(({ driver }) => driver);
   expect(nextAgentPersonaModelChoice(choices, [], fullAccess)?.driver).toBe(claude);
+});
+
+describe("thread shell presentation", () => {
+  it("presents an immutable agent persona assignment", () => {
+    const assignment = {
+      personaId: "critic" as const,
+      definitionVersion: 1,
+      authorityPolicy: "critic-review" as const,
+      resolvedRoute: "primary" as const,
+      resolvedDriver: ProviderDriverKind.make("codex"),
+      resolvedModelSelection: v2ThreadShell.modelSelection,
+    };
+    const shell = presentThreadShell(EnvironmentId.make("environment-v2"), {
+      ...v2ThreadShell,
+      agentPersonaAssignment: assignment,
+    });
+
+    expect(shell.agentPersonaAssignment).toEqual(assignment);
+  });
 });

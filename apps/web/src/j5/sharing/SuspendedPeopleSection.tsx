@@ -24,7 +24,7 @@ import { toastManager } from "../../components/ui/toast";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { notifyHumanInboxChanged } from "../a2a/humanInboxRefresh";
 import { removePersonWarning } from "./people.logic";
-import { refusalMessage, refreshSharing, sharingManage } from "./sharingManage";
+import { failureToast, refusalMessage, refreshSharing, sharingManage } from "./sharingManage";
 import { suspendedPeopleSourcesAtom } from "../state";
 
 /** The Inbox's suspension items: one per server with anyone suspended (Inbox AC28). */
@@ -78,16 +78,15 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
         input: { personId: person.personId },
       });
       if (result._tag === "Failure") {
-        toastManager.add({
-          type: "error",
-          title: gt("Could not remove {name}", {
-            name: person.personName ?? gt("Someone without a name yet"),
-          }),
-          description: refusalMessage(
+        toastManager.add(
+          failureToast(
             result as Parameters<typeof refusalMessage>[0],
             item.environmentId,
+            gt("Could not remove {name}", {
+              name: person.personName ?? gt("Someone without a name yet"),
+            }),
           ),
-        });
+        );
       }
     }
     refreshSharing(item.environmentId);

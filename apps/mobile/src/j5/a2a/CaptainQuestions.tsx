@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { adjudicationAsks, pickShownAsk } from "@t3tools/client-runtime/j5/adjudication-dock";
+import { adjudicationAsks, pickShownAsk } from "@t3tools/client-runtime/j5/adjudicationDock";
 import {
   askWaitsForServerLine,
   closedLine,

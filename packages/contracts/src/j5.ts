@@ -8,6 +8,7 @@ export * from "./j5/fleet.ts";
 export * from "./j5/peerPoll.ts";
 export * from "./j5/playbook.ts";
 export * from "./j5/access.ts";
+export * from "./j5/agentRuntimeMode.ts";
 export * from "./j5/crewMemberModels.ts";
 export * from "./j5/crewMemberReasoning.ts";
 export * from "./j5/identity.ts";
@@ -33,11 +34,19 @@ import { EnvironmentAuthorizationError } from "./auth.ts";
 import { EnvironmentId, RuntimeRequestId, ThreadId } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { J5ActionError } from "./j5/actionError.ts";
+import { J5AccessRpcGroup } from "./j5/access.ts";
+import { J5ArtifactRpcGroup } from "./j5/artifacts.ts";
+import { J5PeopleRpcGroup } from "./j5/people.ts";
+import { J5PlaybookRpcGroup } from "./j5/playbook.ts";
+import { J5SharedConversationRpcGroup } from "./j5/sharedConversation.ts";
+import { J5SkillCatalogRpcGroup } from "./j5/skillCatalog.ts";
+import { J5SkillLinkRpcGroup } from "./j5/skillLinks.ts";
 import {
   AgentPersonaDraftView,
   AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   AgentPersonaId,
+  J5AgentPersonaRpcGroup,
 } from "./j5/agentPersona.ts";
 
 export const HumanInboxItem = Schema.Struct({
@@ -295,6 +304,8 @@ export const CrewProposalSeatRuntime = Schema.Struct({
   access: Schema.String,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
+  /** False when the seat's provider never stops for the person's approval; absent when unknown. */
+  asksForApprovals: Schema.optionalKey(Schema.Boolean),
   /** Always sent by a current server; absent only from servers that predate seat workspaces. */
   workspace: CrewSeatWorkspaceField,
   /** The seat's persona swaps as the edited roster would record them. */
@@ -594,16 +605,16 @@ export const CrewArchiveRequest = Schema.Struct({ crewInstanceId: Schema.String 
 export type CrewArchiveRequest = typeof CrewArchiveRequest.Type;
 
 /**
- * Why a Crew seat's worktree stays after the Crew is archived: it has uncommitted or untracked
- * changes, commits the default branch does not have (and no merged pull request for that exact
- * commit), another unarchived thread works in it, a provider session is still open in it, J5
- * could not check one of those, or `git worktree remove` failed.
+ * Why a Crew seat's worktree stays after the Crew is archived. `unmerged_commits` allows for a
+ * merged pull request of that exact commit; `task_folder` is one that holds several
+ * repositories, which upstream's storage cleanup removes whole; `unverified` is a failed check.
  */
 export const CrewWorktreeReason = Schema.Literals([
   "uncommitted_changes",
   "unmerged_commits",
   "shared",
   "in_use",
+  "task_folder",
   "unverified",
   "failed",
 ]);
@@ -713,16 +724,9 @@ export const CrewWorktreeCleanupAnswerResponse = Schema.Struct({
   item: CrewWorktreeCleanupItem,
 });
 
-/**
- * What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. The two
- * older keys are reported `false`, not left out: a client from before the ledger was re-keyed
- * gates its J5 reads on them, shows a `false` one as unsupported without calling its route, and
- * would probe a missing one, reading a route whose shape has changed.
- */
+/** What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. */
 export const J5_LEDGER_CAPABILITIES = {
   j5ProjectLedger: true,
-  j5Squadrons: false,
-  j5HumanInbox: false,
 } as const;
 
 /**
@@ -1289,7 +1293,7 @@ export const J5_PEER_API_PATHS = {
 /**
  * What a person does from a client, as WebSocket RPCs: the socket's scope check and the client's
  * permission guard (`j5/clientRpcPermissions.ts`) both apply. The reads beside them are
- * `J5ClientReadRpcGroup`. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * `J5ClientReadRpcGroup`. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_ACTION_WS_METHODS = {
   previewCrewProposal: "j5.crews.previewProposal",
@@ -1314,7 +1318,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
 
 const clientActionError = Schema.Union([J5ActionError, EnvironmentAuthorizationError]);
 
-export const J5ClientActionRpcGroup = RpcGroup.make(
+const J5ClientActionRpcGroup = RpcGroup.make(
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.previewCrewProposal, {
     payload: CrewProposalPreviewRequest,
     success: CrewProposalPreviewResponse,
@@ -1496,7 +1500,7 @@ export type ThreadHomesRequest = typeof ThreadHomesRequest.Type;
 /**
  * What a client reads from J5's ledger, as WebSocket RPCs beside `J5ClientActionRpcGroup`. Every
  * one needs only read scope, except the peer list, which needs `access:read` like the rest of
- * Settings → Connections. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * Settings → Connections. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_READ_WS_METHODS = {
   listHumanInbox: "j5.inbox.list",
@@ -1552,7 +1556,7 @@ const clientRead = <
   success: Success,
 ) => Rpc.make(tag, { payload, success, error: clientActionError });
 
-export const J5ClientReadRpcGroup = RpcGroup.make(
+const J5ClientReadRpcGroup = RpcGroup.make(
   clientRead(J5_CLIENT_READ_WS_METHODS.listHumanInbox, HumanInboxListRequest, HumanInboxResponse),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
@@ -1607,4 +1611,17 @@ export const J5ClientReadRpcGroup = RpcGroup.make(
     error: EnvironmentAuthorizationError,
     stream: true,
   }),
+);
+
+/** Every J5 RPC group: upstream's `WsRpcGroup` merges it once, and the server serves it. */
+export const J5RpcGroup = J5AgentPersonaRpcGroup.merge(
+  J5ArtifactRpcGroup,
+  J5SkillCatalogRpcGroup,
+  J5SkillLinkRpcGroup,
+  J5PlaybookRpcGroup,
+  J5ClientActionRpcGroup,
+  J5AccessRpcGroup,
+  J5PeopleRpcGroup,
+  J5SharedConversationRpcGroup,
+  J5ClientReadRpcGroup,
 );

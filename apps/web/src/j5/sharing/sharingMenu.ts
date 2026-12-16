@@ -1,6 +1,8 @@
 import {
   AuthAccessWriteScope,
   type ContextMenuItem,
+  type EnvironmentId,
+  type LocalApi,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { PersonLevel } from "@t3tools/contracts/j5";
@@ -37,6 +39,13 @@ export function provideSharingMenuAccess(
   accessOn = read;
 }
 
+// Whether the person owns a server, read from its connection alone; handed over the same way.
+let ownsServer: (environmentId: EnvironmentId) => boolean = () => true;
+
+export function provideSharingServerOwner(read: (environmentId: EnvironmentId) => boolean) {
+  ownsServer = read;
+}
+
 // Not an Owner's: for now archiving and deleting are for Owners, and project settings are part of
 // Settings, which is theirs (People and access AC14, AC27). A Viewer changes nothing, the read
 // marker included, which is one value for everyone on the thread (Shared conversations AC19).
@@ -62,6 +71,34 @@ export function withSharingMenuItems<Id extends string>(
   });
 }
 
+/**
+ * Upstream's own items as `withSharingMenuItems` leaves them, with none of J5's added: for a reader
+ * that draws the list itself, as Cmd+K does, where J5's sharing rows already stand.
+ */
+export function narrowThreadMenuItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  thread: ScopedThreadRef,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  return narrowedItems(items, accessOn(thread));
+}
+
+function narrowedItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  access: SharingMenuAccess | null,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  const removed = (item: ContextMenuItem<Id>) =>
+    access !== null &&
+    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
+      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
+  return items
+    .filter((item) => !removed(item))
+    .map((item) =>
+      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
+        ? { ...item, disabled: true }
+        : item,
+    );
+}
+
 /** `withSharingMenuItems` with what it reads given; see there. */
 export function sharingMenuItems<Id extends string>(
   items: ReadonlyArray<ContextMenuItem<Id>>,
@@ -75,17 +112,7 @@ export function sharingMenuItems<Id extends string>(
     icon: "users",
     disabled: !device.canShare,
   };
-  const removed = (item: ContextMenuItem<Id>) =>
-    access !== null &&
-    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
-      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
-  const kept = items
-    .filter((item) => !removed(item))
-    .map((item) =>
-      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
-        ? { ...item, disabled: true }
-        : item,
-    );
+  const kept = narrowedItems(items, access);
   const copy = kept.findIndex((item) => item.id === "copy");
   const withShare: ReadonlyArray<ContextMenuItem<Id | SharingMenuActionId>> =
     copy === -1 ? [...kept, share] : [...kept.slice(0, copy + 1), share, ...kept.slice(copy + 1)];
@@ -104,6 +131,31 @@ export function sharingMenuItems<Id extends string>(
       : withShare.findIndex((item) => items.indexOf(item as ContextMenuItem<Id>) >= archive);
   const before = after === -1 ? withShare.length : after;
   return [...withShare.slice(0, before), leave, ...withShare.slice(before)];
+}
+
+/**
+ * Upstream's `contextMenu.show` for several selected threads, leaving out Owners' items unless the
+ * person owns the server of every thread selected, since the server would refuse them the rest
+ * (AC14). Wrapping `show` leaves upstream's list where it is built.
+ */
+export const showWithBulkSharingMenuItems =
+  (show: LocalApi["contextMenu"]["show"], environmentIds: ReadonlyArray<EnvironmentId>) =>
+  <Id extends string>(
+    items: ReadonlyArray<ContextMenuItem<Id>>,
+    ...rest: DropFirst<Parameters<LocalApi["contextMenu"]["show"]>>
+  ) =>
+    show(bulkSharingMenuItems(items, [...new Set(environmentIds)].every(ownsServer)), ...rest);
+
+type DropFirst<T extends ReadonlyArray<unknown>> = T extends readonly [unknown, ...infer Rest]
+  ? Rest
+  : never;
+
+/** `showWithBulkSharingMenuItems`'s list, given whether the person owns every selected server. */
+function bulkSharingMenuItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  ownsEvery: boolean,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  return ownsEvery ? items : items.filter((item) => !OWNERS_ONLY.has(item.id));
 }
 
 /**

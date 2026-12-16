@@ -2,7 +2,7 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { AgentPersonaAssignmentControls } from "../../j5/agents/AgentPersonaAssignmentControls";
+import { J5ComposerPopoverAnchor, J5ModelControlSlot } from "../../j5/composer/ComposerSlots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
@@ -107,7 +107,6 @@ import {
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
-import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
 import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/composerThreadItems";
@@ -145,7 +144,7 @@ export interface ThreadComposerProps {
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
   readonly reportedModelSelection?: ModelSelection | null;
-  readonly hasServerThread: boolean;
+  readonly hasServerThread?: boolean;
   readonly hasCompactableConversation: boolean;
   /** Set while the next send compacts the thread first. */
   readonly compactBeforeSend?: {
@@ -272,6 +271,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const [isFocused, setIsFocused] = useState(false);
   const pendingPastedTextAttachmentCountRef = useRef(0);
   const pendingNativeImagePasteCountRef = useRef(0);
+  const [pendingNativeImageCount, setPendingNativeImageCount] = useState(0);
   const [pendingPastedTextAttachmentCount, setPendingPastedTextAttachmentCount] = useState(0);
   const settingsRoutePresentedRef = useRef(false);
   const settingsSheetPresentation = useThreadSettingsSheetPresentation({
@@ -403,6 +403,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
       Date.now(),
+      currentModelSelection.model,
     );
     onShowUsageLimits(report);
     if (!report) {
@@ -426,8 +427,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftMessage: draftMessage,
     ownerKey: composerDraftKey,
     environmentId: props.environmentId,
-    projectId: props.selectedThread.projectId,
-    threadId: props.hasServerThread ? props.selectedThread.id : null,
+    j5: {
+      projectId: props.selectedThread.projectId,
+      threadId: props.hasServerThread ? props.selectedThread.id : null,
+    },
     threadShells: useVisibleThreadShells(),
     environments: offersLinkedEnvironments(props.serverConfig)
       ? mentionableEnvironments
@@ -456,6 +459,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     label: props.selectedThread.title || gt("Untitled thread"),
     readDraftMessage: () => getComposerDraftSnapshot(composerDraftKey).text,
     selection: composerMenu.selection,
+    hidden: props.hidden,
     onChangeDraftMessage: (text) => setComposerDraftText(composerDraftKey, text),
     onChangeSelection: composerMenu.onSelectionChange,
   });
@@ -481,7 +485,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const isToolbarVisible = isVoiceInputPresented;
   const hasEditingAttachments =
     (queuedEdit !== null && queuedEdit.existingAttachments.length > 0) ||
-    stripAttachments.length > 0;
+    stripAttachments.length > 0 ||
+    pendingNativeImageCount > 0;
   const attachmentBlockReason = composerAttachmentUploadBlockReason(
     {
       environmentId: props.environmentId,
@@ -655,7 +660,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         </Animated.View>
       ) : null}
-      {stripAttachments.length > 0 ? (
+      {stripAttachments.length > 0 || pendingNativeImageCount > 0 ? (
         <Animated.View
           className="px-[14px] pb-2.5 pt-2"
           entering={COMPOSER_ATTACHMENT_ENTERING}
@@ -664,6 +669,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           <ComposerAttachmentStrip
             environmentId={props.environmentId}
             attachments={stripAttachments}
+            pendingImageCount={pendingNativeImageCount}
             onRemove={isSubmissionLocked ? () => undefined : props.onRemoveDraftImage}
             onPressPreview={isSubmissionLocked ? undefined : onPressPreview}
             onPressVideo={isSubmissionLocked ? undefined : onPressVideo}
@@ -684,35 +690,28 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     </>
   ) : null;
 
-  const agentPersonaAssignment = props.selectedThread.agentPersonaAssignment;
   const modelControl = (
     // Only the expanded label can truncate; shrinking the icon-only control clips the icon.
-    <View className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}>
-      {agentPersonaAssignment ? (
-        // J5: a draft shows its saved agent in its own row under the checkout row (DraftAgentRow).
-        props.isDraft ? null : (
-          <AgentPersonaAssignmentControls
-            assignment={agentPersonaAssignment}
-            environmentId={props.environmentId}
-            compact={!compactEditor.isExpanded}
-            threadId={props.selectedThread.id}
-            onPressModel={openSettings}
-          />
-        )
-      ) : (
-        <ComposerModelControl
-          size={usesLargeControls ? "large" : "regular"}
-          modelOption={currentModelOption}
-          selection={currentModelSelection}
-          provider={selectedProviderStatus?.driver}
-          reportedSelection={props.reportedModelSelection}
-          prompt={draftMessage}
-          surfaceColor={composerPanel}
-          iconOnly={!compactEditor.isExpanded}
-          onPress={openSettings}
-        />
-      )}
-    </View>
+    <J5ModelControlSlot
+      className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}
+      assignment={props.selectedThread.agentPersonaAssignment}
+      isDraft={props.isDraft}
+      environmentId={props.environmentId}
+      compact={!compactEditor.isExpanded}
+      onPressModel={openSettings}
+    >
+      <ComposerModelControl
+        size={usesLargeControls ? "large" : "regular"}
+        modelOption={currentModelOption}
+        selection={currentModelSelection}
+        provider={selectedProviderStatus?.driver}
+        reportedSelection={props.reportedModelSelection}
+        prompt={draftMessage}
+        surfaceColor={composerPanel}
+        iconOnly={!compactEditor.isExpanded}
+        onPress={openSettings}
+      />
+    </J5ModelControlSlot>
   );
 
   const compactBeforeSend =
@@ -771,18 +770,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         (composerMenu.items.length > 0 ||
           composerMenu.trigger.kind === "pull-request" ||
           composerMenu.trigger.kind === "slash-playbook") ? (
-          // J5: anchored below the draft controls, so the menu covers them instead of opening above.
-          <View className="relative">
-            <ComposerPopoverAnchor>
-              <ComposerCommandPopover
-                items={composerMenu.items}
-                triggerKind={composerMenu.trigger.kind}
-                isLoading={composerMenu.isLoading}
-                error={composerMenu.error}
-                onSelect={composerMenu.onSelect}
-              />
-            </ComposerPopoverAnchor>
-          </View>
+          <J5ComposerPopoverAnchor>
+            <ComposerCommandPopover
+              items={composerMenu.items}
+              triggerKind={composerMenu.trigger.kind}
+              isLoading={composerMenu.isLoading}
+              error={composerMenu.error}
+              onSelect={composerMenu.onSelect}
+            />
+          </J5ComposerPopoverAnchor>
         ) : null}
 
         {selectedProviderStatus?.compatibilityAdvisory?.message &&
@@ -882,7 +878,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               <Animated.View
                 style={[
                   compactEditor.editorStyle,
-                  showsCompactDictation ? { display: "none" } : undefined,
+                  // iOS destroys a view under display: none; the editor would lose its focus and caret.
+                  Platform.OS === "android" && showsCompactDictation
+                    ? { display: "none" }
+                    : undefined,
                 ]}
               >
                 <ComposerEditor
@@ -922,10 +921,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   onPasteImages={(uris) => {
                     if (isSubmissionLocked) return;
                     pendingNativeImagePasteCountRef.current += 1;
+                    setPendingNativeImageCount((count) => count + uris.length);
                     void nativeImageSubmit.pasteImages(uris).finally(() => {
                       pendingNativeImagePasteCountRef.current -= 1;
+                      setPendingNativeImageCount((count) => count - uris.length);
                     });
                   }}
+                  onPasteImagesPending={(delta) =>
+                    setPendingNativeImageCount((count) => count + delta)
+                  }
                   onPasteText={(paste) => {
                     if (isSubmissionLocked) return;
                     const insertPaste = () => {

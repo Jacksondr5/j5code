@@ -2,6 +2,7 @@ import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/sha
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
+import { J5_MCP_APP_SEARCH_TERMS } from "../../j5/mcpApps/searchTerms";
 
 import type { SettingsPageTarget } from "./components/settings-page-targets";
 
@@ -46,6 +47,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg("work log", { $context: "settings search keyword" }),
     msg("zen", { $context: "settings search keyword" }),
     msg("final answers only", { $context: "settings search keyword" }),
+    // J5 (FORK.md case 136): the MCP apps setting.
+    ...J5_MCP_APP_SEARCH_TERMS,
   ],
   SettingsNavigation: [
     msg("tabs", { $context: "settings search keyword" }),
@@ -159,6 +162,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("link machine", { $context: "settings search keyword" }),
     msg("fast worktree checkout", { $context: "settings search keyword" }),
     msg("clone cache", { $context: "settings search keyword" }),
+    msg("agent feedback", { $context: "settings search keyword" }),
   ],
   SettingsEnvironmentMaintenance: [
     msg("updates", { $context: "settings search keyword" }),

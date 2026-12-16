@@ -1,10 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, J5_ARTIFACT_WS_METHODS, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  EnvironmentAuthorizationError,
+  EnvironmentId,
+  J5_ARTIFACT_WS_METHODS,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   type ConnectionAccess,
   type HeldPersonLevel,
   J5ActionError,
   J5_ACCESS_WS_METHODS,
+  J5_ACTION_FAILED,
+  J5_NOT_SHARED_MESSAGE,
   J5_CLIENT_READ_WS_METHODS,
   type PersonLevel,
 } from "@t3tools/contracts/j5";
@@ -15,6 +24,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-i18n";
 
 import {
   AVAILABLE_CONNECTION_STATE,
@@ -30,11 +40,14 @@ import type { RpcSession } from "../rpc/session.ts";
 import { runAtomCommand } from "../state/runtime.ts";
 import {
   createSharingEnvironmentAtoms,
+  createSharingOwnershipAtoms,
   ownerOnlySettingsNotice,
   ownerSomewhereState,
   projectLevelFor,
   permissionNoticeApplies,
   reachesServer,
+  changeSavedWords,
+  failureText,
   refusalWords,
   serverToAskNameFor,
   sharingAllowsOperate,
@@ -68,6 +81,11 @@ describe("what a connection may do with a thread", () => {
   it("withholds nothing while the server has not answered", () => {
     // A composer must not flicker to read-only while the answer is on its way.
     expect(sharingAllowsOperate({ access: null, level: null })).toBe(true);
+    // Nor from a session that is no person's, such as a script's.
+    const service = { kind: "service" } as const;
+    expect(sharingAllowsOperate({ access: service, level: threadLevelFor(service, null) })).toBe(
+      true,
+    );
   });
 
   it("gives someone who writes to the whole server their server level on every thread", () => {
@@ -96,6 +114,37 @@ describe("what a connection may do with a thread", () => {
       ),
     ).toBe(false);
     expect(reachesServer({ kind: "service" })).toBe(true);
+    // A server that does not say, such as an upstream one, is held to nothing.
+    expect(reachesServer(null)).toBe(true);
+  });
+
+  it("keeps Workflows from a server's Viewer who writes to one project, on a server they reach", () => {
+    const server = EnvironmentId.make("server");
+    const listed = (access: KnownConnectionAccess) => {
+      const ownership = createSharingOwnershipAtoms({
+        catalogValueAtom: Atom.make({ isReady: true, entries: new Map([[server, null]]) }),
+        sharing: {
+          connectionAccess: () => Atom.make(access),
+          connectionAccessQuery: () => Atom.make(AsyncResult.initial()),
+        } as unknown as Parameters<typeof createSharingOwnershipAtoms>[0]["sharing"],
+      });
+      const registry = AtomRegistry.make();
+      return {
+        narrow: registry.get(ownership.narrowEnvironmentIds).has(server),
+        workflowsWithheld: registry.get(ownership.workflowsWithheldEnvironmentIds).has(server),
+      };
+    };
+    const viewerWhoWritesToAProject = person([
+      { scope: { kind: "server" }, level: "viewer" },
+      { scope: { kind: "project", projectId: ProjectId.make("p") }, level: "collaborator" },
+    ]);
+    expect(listed(viewerWhoWritesToAProject)).toEqual({ narrow: false, workflowsWithheld: true });
+    expect(listed(SERVER_VIEWER)).toEqual({ narrow: false, workflowsWithheld: true });
+    expect(listed({ kind: "unknown" })).toEqual({ narrow: true, workflowsWithheld: true });
+    // Whoever writes to the whole server, a session that is no person's, and no answer yet.
+    for (const access of [OWNER, { kind: "service" } as const, null]) {
+      expect(listed(access)).toEqual({ narrow: false, workflowsWithheld: false });
+    }
   });
 });
 
@@ -673,9 +722,25 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
     new J5ActionError({ code, message: "Refused on this server by an Owner." });
 
   it("names the server by its label, never as this server", () => {
-    const words = refusalWords(refused("IdentityNotJoinedError"), "Build box");
-    expect(words).toContain("Build box");
-    expect(words).not.toContain("this server");
+    const notShared = new EnvironmentAuthorizationError({
+      message: J5_NOT_SHARED_MESSAGE,
+      requiredScope: AuthOrchestrationReadScope,
+    });
+    // A refusal, any J5 action the server failed, and the access gate's refusal of any request.
+    for (const error of [refused("IdentityNotJoinedError"), refused(J5_ACTION_FAILED), notShared]) {
+      const words = refusalWords(error, "Build box");
+      expect(words).toContain("Build box");
+      expect(words).not.toContain("this server");
+    }
+  });
+
+  it("tells only an Owner where to sign out a device a saved change left connected", () => {
+    expect(mFallback(changeSavedWords("Build box", true))).toBe(
+      "A device or app is still connected to Build box with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+    );
+    expect(mFallback(changeSavedWords("Build box", false))).toBe(
+      "A device is still connected with its old access.",
+    );
   });
 
   it("words apart the refusals one server error covers", () => {
@@ -693,5 +758,17 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
     expect(refusalWords(refused("toString"), "Build box")).toBeNull();
     expect(refusalWords(refused("AccessRenewalError"), "Build box")).toBeNull();
     expect(refusalWords(refused("PersonNotFoundError"), null)).toBeNull();
+    // `failureText` then shows the error's own words, or the caller's when it has none.
+    expect(failureText(refused("OlderServerError"), "Build box", "Fallback")).toBe(
+      "Refused on this server by an Owner.",
+    );
+    expect(
+      failureText(
+        new J5ActionError({ code: "OlderServerError", message: " " }),
+        "Build box",
+        "Fallback",
+      ),
+    ).toBe("Fallback");
+    expect(failureText("boom", "Build box", "Fallback")).toBe("Fallback");
   });
 });

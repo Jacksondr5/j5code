@@ -2,7 +2,7 @@ import { T, useGT } from "gt-react";
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { Button } from "../../components/ui/button";
-import type { ScopedNativeQuestionInboxItem } from "@t3tools/client-runtime/j5/crew-inbox-requests";
+import type { ScopedNativeQuestionInboxItem } from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { useLogicalProjects } from "../logicalProjects";
 
 export function NativeQuestionInboxSection(props: {

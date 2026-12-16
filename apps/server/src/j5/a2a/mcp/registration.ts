@@ -12,6 +12,7 @@ import * as EnvironmentHandlers from "../../../mcp/toolkits/environment/handlers
 import * as OrchestratorHandlers from "../../../mcp/toolkits/orchestrator/handlers.ts";
 import * as ProjectHandlers from "../../../mcp/toolkits/project/handlers.ts";
 import * as ThreadHandlers from "../../../mcp/toolkits/thread/handlers.ts";
+import * as WorkflowHandlers from "../../../mcp/toolkits/workflow/handlers.ts";
 import { J5AttachmentUploadToolkit } from "./attachments.ts";
 import * as J5Handlers from "./handlers.ts";
 import { J5OrchestratorSurface } from "./orchestratorSurface.ts";
@@ -24,6 +25,7 @@ import {
   J5OrchestratorToolkit,
   J5ProjectToolkit,
   J5ThreadToolkit,
+  J5WorkflowToolkit,
   handlersFor,
 } from "./upstreamCatalog.ts";
 
@@ -47,6 +49,7 @@ export const layerJ5Toolkits = (register: typeof toolkitRegistration) =>
       Layer.provide(ThreadMetadataMcpService.layer),
     ),
     register(J5ThreadToolkit, handlersFor(J5ThreadToolkit, ThreadHandlers.layer)),
+    register(J5WorkflowToolkit, handlersFor(J5WorkflowToolkit, WorkflowHandlers.layer)),
     register(J5AdaptedThread.J5AdaptedThreadToolkit, J5AdaptedThread.layer),
     register(
       J5AttachmentUploadToolkit,

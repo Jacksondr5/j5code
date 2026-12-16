@@ -6,7 +6,7 @@ import { AgentImportConflictSheet } from "./AgentImportConflictSheet";
 import {
   agentPersonaDuplicateDraft,
   agentPersonaRemovalQuestion,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import * as Dialog from "../../components/ui/Dialog";
 import { PersonaSheet, type PersonaSheetActionRow } from "./PersonaSheet";
 import { useSettingsFormNavigation } from "./SettingsFormScreen";
@@ -26,7 +26,7 @@ import {
   presentAgentPersonaCatalog,
   presentAgentPersonaUsage,
   importAgentPersonasWithConfirmation,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import {
   type AgentPersonaImportConflict,
   type AgentPersonaImportConflictError,
@@ -578,8 +578,8 @@ function OwnerAgentLibrarySettingsScreen() {
             Platform.OS === "web"
               ? gt("Use Settings → Agent Setup in the web app to import files.")
               : gt(
-                  "In a {codex} or {claude} conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
-                  { codex: "Codex", claude: "Claude", mention: "@persona:id", at: "@" },
+                  "In a conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
+                  { mention: "@persona:id", at: "@" },
                 )
           }
         >

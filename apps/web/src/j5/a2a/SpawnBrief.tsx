@@ -1,4 +1,4 @@
-import { presentJ5SpawnBrief } from "@t3tools/client-runtime/j5/user-message";
+import { presentJ5SpawnBrief } from "@t3tools/client-runtime/j5/userMessagePresentation";
 import { ThreadId } from "@t3tools/contracts";
 import { msg, useMessages } from "gt-react";
 
@@ -9,7 +9,7 @@ import type { ChatMessage } from "~/types";
 import {
   presentParticipantIdentity,
   type ParticipantIdentityPresentation,
-} from "@t3tools/client-runtime/j5/participant-identity";
+} from "@t3tools/client-runtime/j5/participantIdentity";
 
 /** A Peer Agent's first message, for the "Spawned by" divider at the top of its thread. */
 export function presentSpawnBrief(message: ChatMessage) {

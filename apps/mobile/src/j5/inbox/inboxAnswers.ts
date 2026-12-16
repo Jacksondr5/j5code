@@ -203,6 +203,9 @@ export function useInboxAnswers(input: {
       onAccepted: () => setAnswerText(item, ""),
       setPendingExchangeId: setPendingKey,
       setError: (message) => setError(message === null ? null : { key: itemKey, message }),
+      server:
+        openSources.sources.find((source) => source.environmentId === item.environmentId)
+          ?.environmentLabel ?? null,
       resolve: m,
     });
   };

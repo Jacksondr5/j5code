@@ -21,10 +21,16 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { EnvironmentLinkService, layerOver, LINE_WAIT } from "./EnvironmentLinkService.ts";
-import { noOwnLoopbackLayer } from "./ownLoopback.ts";
+import {
+  EnvironmentLinkService,
+  layer as environmentLinksLayer,
+  layerOver,
+  LINE_WAIT,
+} from "./EnvironmentLinkService.ts";
+import { noOwnLoopbackLayer, serverLinkContextLayer } from "./ownLoopback.ts";
 import { LineClosedError } from "./line/LineMux.ts";
 import { LineRegistry, type LineUp } from "./line/LineRegistry.ts";
 
@@ -57,6 +63,8 @@ const makeLayer = (input: {
   readonly answer: number | null;
   readonly seen: Array<Seen>;
   readonly unlinked: Array<string>;
+  /** What upstream's unlink answers. */
+  readonly unlink?: { readonly removed: boolean; readonly endedThere: boolean };
   /** The addresses upstream's link was asked to link at, in order. */
   readonly linkedAt?: Array<string>;
   /** What upstream's linkUnlessLinked finds. */
@@ -94,12 +102,18 @@ const makeLayer = (input: {
           Effect.succeed({ link: workLink, alreadyLinked: input.alreadyLinked === true }),
         resolve: () =>
           input.resolve === "linked"
-            ? Effect.succeed({ link: workLink, url: workUrl, token: "work-token" })
+            ? Effect.succeed({
+                link: workLink,
+                url: workUrl,
+                token: "work-token",
+                capabilities: { repositoryIdentity: true },
+              })
             : Effect.fail(input.resolve),
+        get: () => Effect.succeedSome(workLink),
         unlink: (environmentId) =>
           Effect.sync(() => {
             input.unlinked.push(environmentId);
-            return true;
+            return input.unlink ?? { removed: true, endedThere: false };
           }),
       }),
     ),
@@ -200,33 +214,14 @@ it.effect("waits for a poller's line before linking through it, and no longer th
   }),
 );
 
-it.effect("forgets a link after asking the other server to end its session", () =>
+it.effect("forgets a link and says whether the other server ended its session", () =>
   Effect.gen(function* () {
     const cases = [
-      { name: "ended there", resolve: "linked", answer: 204, asked: true, revoked: true },
-      { name: "already ended there", resolve: "linked", answer: 401, asked: true, revoked: true },
-      { name: "an older server", resolve: "linked", answer: 404, asked: true, revoked: false },
-      { name: "no answer", resolve: "linked", answer: null, asked: true, revoked: false },
-      {
-        name: "unreachable",
-        resolve: new PeerLinkError({ reason: "unreachable", message: "Work did not answer." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
-      },
-      {
-        // Work renews the session while it is used, so a link out of date here proves nothing.
-        name: "expired here, its session unknown there",
-        resolve: new PeerLinkError({ reason: "expired", message: "The link to Work expired." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
-      },
+      { name: "ended there", unlink: { removed: true, endedThere: true }, revoked: true },
+      { name: "not confirmed there", unlink: { removed: true, endedThere: false }, revoked: false },
       {
         name: "unknown here, so it holds no session",
-        resolve: new PeerLinkError({ reason: "unknown_link", message: "No link to Work." }),
-        answer: 204,
-        asked: false,
+        unlink: { removed: false, endedThere: false },
         revoked: true,
       },
     ] as const;
@@ -235,21 +230,22 @@ it.effect("forgets a link after asking the other server to end its session", () 
       const unlinked: Array<string> = [];
       const outcome = yield* EnvironmentLinkService.pipe(
         Effect.flatMap((links) => links.forget({ environmentId: work })),
-        Effect.provide(makeLayer({ resolve: row.resolve, answer: row.answer, seen, unlinked })),
+        Effect.provide(
+          makeLayer({ resolve: "linked", answer: 204, seen, unlinked, unlink: row.unlink }),
+        ),
       );
-      assert.deepStrictEqual(
-        seen.map((request) => `${request.method} ${request.url} ${request.authorization}`),
-        row.asked ? [`DELETE ${sessionUrl} Bearer work-token`] : [],
+      // Upstream's unlink asks the other server itself; J5 sends nothing of its own.
+      assert.deepStrictEqual(seen, [], row.name);
+      assert.deepStrictEqual(unlinked, [work], row.name);
+      assert.equal(outcome.removed, row.unlink.removed, row.name);
+      assert.equal(outcome.sessionRevoked, row.revoked, row.name);
+      assert.equal(
+        outcome.detail,
+        row.revoked
+          ? null
+          : "Work did not confirm that it ended the link's session. The session stays there until it runs out or is revoked in that server's Settings → Sharing & access.",
         row.name,
       );
-      assert.deepStrictEqual(
-        unlinked,
-        [work],
-        `${row.name}: the link is forgotten here either way`,
-      );
-      assert.equal(outcome.removed, true, row.name);
-      assert.equal(outcome.sessionRevoked, row.revoked, row.name);
-      assert.equal(outcome.detail === null, row.revoked, `${row.name}: a session left says why`);
     }
   }),
 );
@@ -366,6 +362,88 @@ it.effect("probes a same-machine server and a line instead of calling them this 
           url,
         );
       }
+    }),
+  ),
+);
+
+it.effect("builds upstream's links as J5's when another site of the server builds them first", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const plainClientSaw: Array<string> = [];
+      const others = Layer.mergeAll(
+        ServerSettings.layerTest({ linkedEnvironmentsEnabled: true }),
+        Sqlite.layerMemory,
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request, url) => {
+            plainClientSaw.push(url.hostname);
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({
+                  environmentId: "environment-other",
+                  label: "Other",
+                  platform: { os: "linux", arch: "x64" },
+                  serverVersion: "0.0.0-test",
+                  capabilities: { repositoryIdentity: true },
+                }),
+              ),
+            );
+          }),
+        ),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(home),
+          getDescriptor: Effect.succeed({ environmentId: home, label: "Home" } as never),
+        }),
+      ).pipe(
+        Layer.provideMerge(ServerSecretStore.layer),
+        Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "j5-link-sites-" })),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      );
+      // The orchestration runtime's naming of the links for upstream's workflows, word for word.
+      const workflowSite = PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer));
+      const linkTo = (links: PeerLinks.PeerLinks["Service"], url: string) =>
+        links
+          .link({
+            url,
+            pairingCode: "unused",
+            access: "auto",
+            expectedEnvironmentId: work,
+            expectedLabel: "Work",
+          })
+          .pipe(
+            Effect.flip,
+            Effect.map((failed) => failed.message),
+          );
+      // The server's own links, built after that site in one build, as `server.ts` builds them.
+      const serverLinksAfter = <E, R>(site: Layer.Layer<PeerLinks.PeerLinks, E, R>) =>
+        Layer.build(environmentLinksLayer.pipe(Layer.provide(site), Layer.provide(others))).pipe(
+          Effect.map((context) => Context.get(context, PeerLinks.PeerLinks)),
+        );
+
+      // A layer is built once, by its first site: without J5's context there, J5's own links
+      // take a same-machine server for this machine.
+      assert.equal(
+        yield* linkTo(yield* serverLinksAfter(workflowSite), "http://127.0.0.1:3773"),
+        "This environment could not reach Work: http://127.0.0.1:3773 is this machine, not Work.",
+      );
+      assert.equal(
+        yield* linkTo(
+          yield* serverLinksAfter(workflowSite.pipe(Layer.provide(serverLinkContextLayer))),
+          "http://127.0.0.1:3773",
+        ),
+        "This environment could not reach Work: http://127.0.0.1:3773 answered as another environment, Other.",
+      );
+
+      // The same context gives that site the client that sends a line host down its line, at once
+      // when none is up, and every other address to the plain client.
+      const context = yield* Layer.build(serverLinkContextLayer.pipe(Layer.provide(others)));
+      const client = Context.get(context, HttpClient.HttpClient);
+      plainClientSaw.length = 0;
+      const overLine = yield* client.get("http://127.77.0.1:1/").pipe(Effect.flip);
+      assert.strictEqual(overLine._tag, "HttpClientError");
+      yield* client.get("http://127.0.0.1:3773/");
+      assert.deepStrictEqual(plainClientSaw, ["127.0.0.1"]);
     }),
   ),
 );

@@ -2,7 +2,7 @@ import {
   AGENT_PERSONA_OVERRIDE_NOTE,
   agentPersonaEntryLabel,
   type AgentPersonaCatalogRow,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import type { ServerProvider, AgentPersonaModelEntry } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   mergeCrewRuntimeRequestSources,
   mergeNativeQuestionInboxSources,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import {
   askWaitsForServerLine,
   closedLine,
@@ -10,11 +10,11 @@ import {
   mergeHumanInboxSources,
   type PresentedHumanInboxItem,
 } from "@t3tools/client-runtime/j5/inbox";
-import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
+import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participantIdentity";
 import {
   type ScopedWorktreeCleanup,
   worktreeCleanupKey,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import { spansMultipleEnvironments } from "@t3tools/client-runtime/j5/readSources";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";

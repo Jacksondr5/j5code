@@ -3,6 +3,7 @@ import {
   type OrchestrationV2Command,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 
@@ -69,6 +70,12 @@ const guardedTarget = (
 export type CrewSeatArchiveGuard = (
   command: OrchestrationV2Command,
 ) => Effect.Effect<void, CrewSeatArchivedAloneError | CaptainCrewDelegatingError>;
+
+/** The check every socket's command admission runs, built once per server by `j5WsRpcServices`. */
+export class CrewSeatArchiveGuardService extends Context.Service<
+  CrewSeatArchiveGuardService,
+  CrewSeatArchiveGuard
+>()("t3/j5/a2a/crewSeatArchiveGuard/CrewSeatArchiveGuardService") {}
 
 /**
  * Resolves the Crew store once and returns the per-command check. A store that cannot be read

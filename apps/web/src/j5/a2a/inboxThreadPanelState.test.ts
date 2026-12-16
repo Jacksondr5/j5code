@@ -3,6 +3,7 @@ import { type EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { openArtifactSurface } from "../artifacts/artifactPanelSelection";
 import {
   armInboxThreadPanel,
   followInboxThreadPanelOpens,
@@ -32,7 +33,7 @@ it("shows the panel a link in an ask opened, and switches when a link in another
   const store = useRightPanelStore.getState();
 
   armInboxThreadPanel(askA);
-  store.openArtifact(refA, "plan.md");
+  openArtifactSurface(refA, "plan.md");
   expect(useInboxThreadPanelStore.getState().shown).toEqual(askA);
 
   // B's panel is open in its own thread. A commit lookup in B's ask marks a user action before it
@@ -69,7 +70,7 @@ it("forgets a click once the Inbox stops following, so a later action elsewhere 
   armInboxThreadPanel(askA);
   follow[Symbol.dispose]();
   using _again = { [Symbol.dispose]: followInboxThreadPanelOpens() };
-  useRightPanelStore.getState().openArtifact(refA, "plan.md");
+  openArtifactSurface(refA, "plan.md");
   expect(useInboxThreadPanelStore.getState().shown).toBeNull();
 });
 

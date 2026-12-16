@@ -1,4 +1,4 @@
-import { signInDescription, signInUrl } from "@t3tools/client-runtime/j5/sign-in";
+import { signInDescription, signInUrl } from "@t3tools/client-runtime/j5/signIn";
 import {
   isJ5AppLinkScheme,
   J5_IDENTITY_DESCRIBE_PATH,

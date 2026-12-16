@@ -24,7 +24,7 @@ class SharedProjectError extends Schema.TaggedError<SharedProjectError>()("Share
         return `project ${project} is shared by Squadrons ${names}`;
       })
       .join("; ");
-    return `Cannot retire Squadrons: ${details}. Nothing was changed. Follow "A project shared by several Squadrons" in docs/j5/runbooks/dogfood-runtime.md, then start this version again.`;
+    return `Cannot retire Squadrons: ${details}. Nothing was changed.`;
   }
 }
 

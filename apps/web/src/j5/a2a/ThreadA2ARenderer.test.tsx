@@ -1,7 +1,7 @@
 import { MessageId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { presentJ5UserMessage } from "@t3tools/client-runtime/j5/user-message";
+import { presentJ5UserMessage } from "@t3tools/client-runtime/j5/userMessagePresentation";
 
 import { resolveUserMessageContext } from "~/lib/composerContextRecords";
 import type { ChatMessage } from "~/types";

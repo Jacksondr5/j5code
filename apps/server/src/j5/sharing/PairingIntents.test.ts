@@ -1,3 +1,5 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { AuthOrchestrationReadScope } from "@t3tools/contracts";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
@@ -9,11 +11,17 @@ import * as Result from "effect/Result";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
+import * as ServerConfig from "../../config.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { Access } from "./Access.ts";
 import * as AccessGate from "./AccessGate.ts";
 import {
   J5_LINK_PAIRING_SUBJECT,
+  PairingIntentError,
   PairingIntents,
   isConnectionsLinkRefusal,
   recordConnectionsLinkCreator,
@@ -431,3 +439,31 @@ it.layer(accessLayer)("PairingIntents", (it) => {
     }),
   );
 });
+
+it.effect("reports an MCP approval check it could not read as a server error, not a refusal", () =>
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const pairing = yield* auth.issuePairingCredential({ access: "full-access" });
+
+    const error = yield* auth
+      .consumeMcpApprovalCode(pairing.credential, "full-access")
+      .pipe(Effect.flip);
+    assert.isTrue(EnvironmentAuth.isServerAuthInternalError(error));
+  }).pipe(
+    Effect.provide(
+      EnvironmentAuth.layer.pipe(
+        Layer.provide(
+          Layer.mock(PairingIntents)({
+            approvesMcpClient: () => Effect.fail(new PairingIntentError({ reason: "storage" })),
+          }),
+        ),
+        Layer.provide(ManagedPolicy.layerTest()),
+        Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provide(ServerSecretStore.layer),
+        Layer.provide(ServerEnvironment.layerIdentity),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "j5-mcp-approval-" })),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+  ),
+);

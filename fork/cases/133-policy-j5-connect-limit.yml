@@ -1,0 +1,12 @@
+what: A managed policy can name the one J5 Connect this machine may use, or turn J5 Connect off.
+seam: ManagedPolicyLimits gains a j5Connect key with J5's schema, and the Group Policy template gains a J5Connect registry value and text control.
+home: packages/contracts/src/j5/j5ConnectPolicy.ts
+decision: D52
+issue: 1275
+drop_when: never
+paths:
+  - packages/contracts/src/managedPolicy.ts
+  - packages/shared/src/managedPolicyFile.ts
+  - packages/shared/src/managedPolicyFile.test.ts
+  - apps/server/src/policy/policyTemplates.ts
+  - apps/server/src/policy/ManagedPolicy.test.ts

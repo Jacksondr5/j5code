@@ -27,7 +27,7 @@ import {
   submitHumanInboxAnswer,
 } from "@t3tools/client-runtime/j5/inbox";
 import { spansMultipleEnvironments } from "@t3tools/client-runtime/j5/readSources";
-import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipeline";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
 import * as Cause from "effect/Cause";
 import { useNavigate } from "@tanstack/react-router";
@@ -81,9 +81,9 @@ import { J5RecordPanel } from "./J5RecordPanel";
 import { OwnerAskAction } from "./OwnerAskAction";
 import { PersonaBlockPanel } from "./personaBlock";
 import { useScopedParticipantLabels } from "./ParticipantIdentitiesClient";
-import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
+import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participantIdentity";
 import { CrewRuntimeRequestsSection } from "../crew/CrewRuntimeRequestsSection";
-import type { ScopedCrewRuntimeRequest } from "@t3tools/client-runtime/j5/crew-inbox-requests";
+import type { ScopedCrewRuntimeRequest } from "@t3tools/client-runtime/j5/crewInboxRequests";
 import {
   refreshCrewRuntimeRequests,
   useCrewRuntimeRequests,
@@ -108,7 +108,7 @@ import {
   inboxSummary,
   worktreeCleanupKey,
   type ScopedWorktreeCleanup,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import {
   answeredInboxQueryAtom,
   answeredInboxSourcesAtom,
@@ -127,6 +127,7 @@ import { j5Sharing, useConnectionAccess } from "../sharing/access";
 import { armInboxThreadPanel, reachesAskingThreadPanel } from "./inboxThreadPanelState";
 import { InboxWithThreadPanel } from "./InboxThreadPanel";
 import { useSenderThread } from "./useSenderThread";
+import { serverLabel } from "../serverLabel";
 
 type HumanInboxAnswers = Readonly<Record<string, string>>;
 type SenderLabels = ReadonlyMap<EnvironmentId, ReadonlyMap<string, string>>;
@@ -853,6 +854,7 @@ export function HumanInboxPage() {
       send: answerHumanExchange,
       refresh,
       notifyChanged: notifyHumanInboxChanged,
+      server: serverLabel(item.environmentId),
       resolve: m,
       ...answerSendCallbacks(sends, itemKey, () => answerAttachments.delivered(itemKey)),
     });

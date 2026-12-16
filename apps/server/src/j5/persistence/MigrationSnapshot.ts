@@ -3,20 +3,18 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { migrationManifest } from "../../persistence/Migrations.ts";
 import { J5_A2A_MIGRATIONS_TABLE, migrationEntries } from "../a2a/Migrations.ts";
-import {
-  RUN_OBSERVABILITY_MIGRATIONS_TABLE,
-  runObservabilityMigrationIds,
-} from "../run-observability/Migrations.ts";
 
 /**
  * How many pre-migration snapshots stay beside the database. Each is a full copy, so the number
@@ -54,8 +52,6 @@ export class MigrationSnapshotError extends Schema.TaggedError<MigrationSnapshot
 export interface RecordedMigrations {
   readonly upstream: number;
   readonly j5: number;
-  /** Not in a snapshot's name: the lane only adds an index, so a copy before it is the same data. */
-  readonly runObservability: number;
 }
 
 export interface SnapshotBeforeMigrationsOptions {
@@ -63,8 +59,6 @@ export interface SnapshotBeforeMigrationsOptions {
   readonly upstreamMigrationIds?: ReadonlyArray<number>;
   /** The J5 ledger migration ids this build knows. Defaults to `migrationEntries`. */
   readonly j5MigrationIds?: ReadonlyArray<number>;
-  /** The run-observability lane's ids this build knows. Defaults to its migrations. */
-  readonly runObservabilityMigrationIds?: ReadonlyArray<number>;
   /** Defaults to `MIGRATION_SNAPSHOTS_KEPT`. */
   readonly keep?: number;
 }
@@ -86,7 +80,7 @@ const PARTIAL_STALE_AFTER_MS = Duration.toMillis(Duration.hours(1));
 export const migrationSnapshotPath = (
   path: Path.Path,
   dbPath: string,
-  recorded: Pick<RecordedMigrations, "upstream" | "j5">,
+  recorded: RecordedMigrations,
 ) => {
   const pad = (id: number) => String(id).padStart(3, "0");
   return path.join(
@@ -117,7 +111,6 @@ const readRecordedMigrations = (filename: string): RecordedMigrations => {
     return {
       upstream: latest(UPSTREAM_MIGRATIONS_TABLE),
       j5: latest(J5_A2A_MIGRATIONS_TABLE),
-      runObservability: latest(RUN_OBSERVABILITY_MIGRATIONS_TABLE),
     };
   } finally {
     database.close();
@@ -182,7 +175,7 @@ const removeOldSnapshots = Effect.fn("removeOldSnapshots")(function* (
 });
 
 /**
- * Call before anything opens the database read-write. If it has history and a migration is
+ * Call before anything migrates the database. If it has history and a migration is
  * pending in either lane, copy it to `migrationSnapshotPath` first, or fail. The copy blocks
  * (about 2 s/GB), is published only if it still records the same migrations, and is removed if
  * interrupted; snapshots beyond `MIGRATION_SNAPSHOTS_KEPT` are pruned.
@@ -196,10 +189,6 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
   const newestKnown = {
     upstream: Math.max(0, ...(options.upstreamMigrationIds ?? migrationManifest.map(([id]) => id))),
     j5: Math.max(0, ...(options.j5MigrationIds ?? migrationEntries.map(([id]) => id))),
-    runObservability: Math.max(
-      0,
-      ...(options.runObservabilityMigrationIds ?? runObservabilityMigrationIds),
-    ),
   };
   const failAt = (snapshotPath: string) => (cause: unknown) =>
     new MigrationSnapshotError({ databasePath: dbPath, snapshotPath, cause });
@@ -222,12 +211,7 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
   if (recorded.upstream === 0 && recorded.j5 === 0) return;
   // Each migrator runs every id above the newest it has recorded, so that is what pending means.
   // Upstream's renumbering of an older history is covered: such a history ends below the manifest.
-  if (
-    recorded.upstream >= newestKnown.upstream &&
-    recorded.j5 >= newestKnown.j5 &&
-    recorded.runObservability >= newestKnown.runObservability
-  )
-    return;
+  if (recorded.upstream >= newestKnown.upstream && recorded.j5 >= newestKnown.j5) return;
 
   const snapshotPath = migrationSnapshotPath(path, dbPath, recorded);
   const fail = failAt(snapshotPath);
@@ -249,11 +233,7 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
       try: () => readRecordedMigrations(partialPath),
       catch: fail,
     });
-    if (
-      copied.upstream !== recorded.upstream ||
-      copied.j5 !== recorded.j5 ||
-      copied.runObservability !== recorded.runObservability
-    ) {
+    if (copied.upstream !== recorded.upstream || copied.j5 !== recorded.j5) {
       yield* fs.remove(partialPath, { force: true }).pipe(Effect.mapError(fail));
       return false;
     }
@@ -283,4 +263,33 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
       ),
     ),
   );
+});
+
+/**
+ * The snapshot a database's setup takes as its migrations start: for a CLI command, only once it
+ * holds the server's ownership lock, so a command a running server refuses copies nothing.
+ */
+class PendingMigrationSnapshot extends Context.Reference<Effect.Effect<void>>(
+  "t3/j5/persistence/PendingMigrationSnapshot",
+  { defaultValue: () => Effect.void },
+) {}
+
+/** For `persistence/Sqlite.ts`'s setup of the database at `dbPath` (FORK.md case 1). */
+export const pendingMigrationSnapshot = (dbPath: string) =>
+  Layer.effect(
+    PendingMigrationSnapshot,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      return snapshotBeforeMigrations(dbPath).pipe(
+        Effect.orDie,
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      );
+    }),
+  );
+
+export const takePendingMigrationSnapshot = Effect.gen(function* () {
+  const snapshot = yield* PendingMigrationSnapshot;
+  yield* snapshot;
 });

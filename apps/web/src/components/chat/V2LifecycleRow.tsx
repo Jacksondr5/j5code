@@ -2,12 +2,12 @@ import { T, Var, msg, useGT, useMessages } from "gt-react";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
 import { AgentRowIdentity } from "../../j5/agents/AgentIdentityChip";
-import { useEnvironment } from "../../state/environments";
-import { buildThreadRouteParams } from "../../threadRoutes";
-import { useNavigate } from "@tanstack/react-router";
+import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -78,7 +78,11 @@ export function V2LifecycleRow(props: {
   readonly environmentId: EnvironmentId;
   readonly resourceSummary?: boolean | undefined;
   readonly runs: ReadonlyArray<HandoffTimelineRun>;
-  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
 }) {
   const { item } = props;
   const gt = useGT();
@@ -145,7 +149,7 @@ export function V2LifecycleRow(props: {
     return (
       <WorkLogRow
         data-v2-item-type={item.type}
-        icon={<J5Wordmark className="size-4 text-icon-muted" />}
+        icon={<J5Wordmark className="size-4 text-icon-muted" aria-hidden />}
         label={
           item.title ? (
             <T>
@@ -378,7 +382,11 @@ export function SubagentNotificationLink(props: {
   readonly outcome: OrchestrationV2Notification["outcome"];
   readonly createdAt: string;
   readonly timestampFormat: TimestampFormat;
-  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
   readonly fallback: ReactNode;
 }) {
   const gt = useGT();
@@ -440,7 +448,11 @@ function SubagentTimelineLink(props: {
   readonly threadId: ThreadId | null;
   /** The thread in a linked environment that runs this task, when it runs there. */
   readonly remote?: OrchestrationV2RemoteTaskChild | undefined;
-  readonly onOpenThread: (threadId: ThreadId) => void;
+  readonly onOpenThread: (
+    threadId: ThreadId,
+    environmentId?: EnvironmentId,
+    intent?: SideThreadOpenIntent,
+  ) => void;
   readonly event?: {
     readonly status: OrchestrationV2TurnItem["status"] | null;
     readonly label: string;
@@ -452,22 +464,20 @@ function SubagentTimelineLink(props: {
     (thread) => thread?.projection.subagents.find((agent) => agent.id === props.subagentId) ?? null,
   );
   const remote = props.remote ?? agent?.remoteChild;
-  const remoteEnvironment = useEnvironment(remote?.environmentId ?? null);
   const gt = useGT();
   const m = useMessages();
-  const navigate = useNavigate();
   const threadId = props.threadId;
-  // A task in a linked environment opens there, if this client is connected to it.
-  const open =
-    threadId !== null
-      ? () => props.onOpenThread(threadId)
-      : remote !== undefined && remoteEnvironment !== null
-        ? () =>
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(scopeThreadRef(remote.environmentId, remote.threadId)),
-            })
-        : null;
+  // A task in a linked environment opens there, or read-only through this one.
+  const remoteOpener = useLinkedThreadOpener(props.parentRef, remote, props.title);
+  const trigger = useSideThreadTrigger();
+  const canOpen = use(SideThreadsOpenContext);
+  const open = !canOpen
+    ? null
+    : threadId !== null
+      ? (intent: SideThreadOpenIntent) => props.onOpenThread(threadId, undefined, intent)
+      : (remoteOpener?.open ?? null);
+  // A task on a connected linked environment opens there, on the main screen only.
+  const panel = threadId !== null || remoteOpener?.mode === "linked";
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
   const statusLabel = props.event?.label ?? m(subagentStatusVisual(liveStatus).label);
@@ -537,53 +547,49 @@ function SubagentTimelineLink(props: {
   );
   const className =
     "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
-  // J5: the saved-agent chip and handoff link are interactive, so they sit beside
-  // the card's button rather than inside it.
+  const card = (
+    <Tooltip>
+      <TooltipTrigger
+        delay={200}
+        render={
+          open === null ? (
+            <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
+              {content}
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-v2-item-type="subagent"
+              aria-label={gt("Open {title}", { title: props.title })}
+              aria-description={statusLabel}
+              {...trigger(open, { panel })}
+              className={cn(
+                className,
+                "cursor-pointer transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+              )}
+            >
+              {content}
+            </button>
+          )
+        }
+      />
+      <ThreadHoverCardPopup>
+        <SubagentTimelineTooltip
+          {...props}
+          elapsed={agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null}
+          model={agent?.model ?? null}
+          modelSelection={agent?.modelSelection}
+          status={liveStatus}
+          result={agent?.result ?? props.result}
+          progress={agent?.progress ?? props.progress}
+        />
+      </ThreadHoverCardPopup>
+    </Tooltip>
+  );
+  // J5: the saved-agent chip is interactive, so it sits beside the card.
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <Tooltip>
-        <TooltipTrigger
-          delay={200}
-          render={
-            open === null ? (
-              <div
-                data-v2-item-type="subagent"
-                aria-description={statusLabel}
-                className={className}
-              >
-                {content}
-              </div>
-            ) : (
-              <button
-                type="button"
-                data-v2-item-type="subagent"
-                aria-label={gt("Open {title}", { title: props.title })}
-                aria-description={statusLabel}
-                onClick={open}
-                className={cn(
-                  className,
-                  "cursor-pointer transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-                )}
-              >
-                {content}
-              </button>
-            )
-          }
-        />
-        <ThreadHoverCardPopup>
-          <SubagentTimelineTooltip
-            {...props}
-            elapsed={
-              agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null
-            }
-            model={agent?.model ?? null}
-            modelSelection={agent?.modelSelection}
-            status={liveStatus}
-            result={agent?.result ?? props.result}
-            progress={agent?.progress ?? props.progress}
-          />
-        </ThreadHoverCardPopup>
-      </Tooltip>
+      {card}
       <AgentRowIdentity environmentId={props.parentRef.environmentId} childThreadId={threadId} />
     </div>
   );

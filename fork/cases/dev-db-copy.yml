@@ -1,0 +1,8 @@
+what: migrate-dev-db runs J5's migrations on its copy, stands down the copy's peers, deliveries, Exchanges, Crews and playbook runs, and copies J5's tables child-first.
+seam: Upstream's runMigrations becomes J5's two runners, one neutraliseCopiedDatabase call follows the prune, and the copy and verify phases add an orphan and a J5 slot check.
+home: apps/server/src/j5/persistence/neutraliseCopiedDatabase.ts
+decision: zone-2
+issue: 501
+drop_when: never
+paths:
+  - apps/server/scripts/migrate-dev-db.ts

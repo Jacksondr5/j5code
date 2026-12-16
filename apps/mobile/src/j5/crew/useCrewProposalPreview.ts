@@ -2,7 +2,7 @@ import {
   crewPreviewIsComplete,
   crewPreviewRuntimeForSeats,
   rememberPreviewedSeats,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { CrewProposalPreviewResponse, CrewProposalSeat } from "@t3tools/contracts/j5";
 import { msg } from "gt-react-native";
@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { m } from "../../i18n/messages";
 import { previewCrewProposal } from "./crewProposalsClient";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
 
 interface Settled {
   readonly key: string;
@@ -52,7 +54,12 @@ export function useCrewProposalPreview(
       (cause: unknown) =>
         settle(
           null,
-          cause instanceof Error ? cause.message : m(msg("Couldn't load the runtime preview.")),
+          failureText(
+            cause,
+            serverLabel(environmentId),
+            m(msg("Couldn't load the runtime preview.")),
+            m,
+          ),
         ),
     );
     return () => {

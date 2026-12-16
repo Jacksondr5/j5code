@@ -1,4 +1,4 @@
-import type { ArchiveWarningRow } from "@t3tools/client-runtime/j5/archive-flow";
+import type { ArchiveWarningRow } from "@t3tools/client-runtime/j5/archiveFlow";
 
 const URGENCY_RANK = { blocking: 0, soon: 1, fyi: 2 } as const;
 

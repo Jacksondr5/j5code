@@ -139,6 +139,21 @@ it.layer(conversationLayer)("CommandAdmission", (it) => {
       ]) {
         assert.match(yield* admitted(onThread, sent), /^refused/, sent.type);
       }
+      // The shared thread's menu: renaming it and regenerating its title are a Collaborator's,
+      // archiving and deleting it an Owner's (AC14).
+      for (const sent of [
+        command({ type: "thread.metadata.update", threadId: mine, title: "Renamed" }),
+        command({ type: "thread.metadata.update", threadId: mine, regenerateTitle: true }),
+      ]) {
+        assert.strictEqual(yield* admitted(onThread, sent), "admitted");
+      }
+      for (const type of ["thread.archive", "thread.delete"]) {
+        assert.match(
+          yield* admitted(onThread, command({ type, threadId: mine })),
+          /^refused: Only an Owner/,
+          type,
+        );
+      }
 
       const onProject = yield* deviceOf("Project collaborator", [
         { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
@@ -185,13 +200,75 @@ it.layer(conversationLayer)("CommandAdmission", (it) => {
     }),
   );
 
+  it.effect(
+    "refuses a queued edit that would switch a persona worker to a model it can't use",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const worker = yield* thread("thread:persona-queued-edit");
+        const plain = yield* thread("thread:plain-queued-edit");
+        const assigned = { instanceId: "codex", model: "gpt-5.1-codex" };
+        yield* sql`
+        UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(payload_json, '$.agentPersonaAssignment', json(${JSON.stringify(
+          {
+            personaId: "critic",
+            definitionVersion: 1,
+            authorityPolicy: "critic-review",
+            resolvedRoute: "primary",
+            resolvedDriver: "codex",
+            resolvedModelSelection: assigned,
+          },
+        )}))
+        WHERE thread_id = ${worker}
+      `;
+        const owner = yield* deviceOf("Queue-editing owner", [
+          { scope: { kind: "server" }, level: "owner" },
+        ]);
+        const edit = (threadId: string, modelSelection?: unknown) =>
+          command({
+            type: "queued-run.edit",
+            threadId,
+            runId: "run:queued",
+            text: "Edited",
+            modelSelection,
+          });
+        // No provider here offers the other model, so the persona's own check refuses the switch.
+        const other = { instanceId: "claudeAgent", model: "claude-test" };
+        assert.match(
+          yield* admitted(owner, edit(worker, other)),
+          /^refused: No signed-in provider/,
+        );
+        assert.match(
+          yield* admitted(
+            { sessionId: "session:service", subject: "mcp-client" },
+            edit(worker, other),
+          ),
+          /^refused: Agents can't change a persona worker's model/,
+        );
+        // The model it already runs on, no model, and a thread with no persona all pass.
+        assert.strictEqual(yield* admitted(owner, edit(worker, assigned)), "admitted");
+        assert.strictEqual(yield* admitted(owner, edit(worker)), "admitted");
+        assert.strictEqual(yield* admitted(owner, edit(plain, other)), "admitted");
+      }),
+  );
+
   it.effect("refuses a narrowed Viewer every command", () =>
     Effect.gen(function* () {
       const mine = yield* thread("thread:viewed");
       const viewer = yield* deviceOf("Narrow viewer", [
         { scope: { kind: "thread", threadId: mine }, level: "viewer" },
       ]);
-      for (const type of ["message.dispatch", "run.interrupt", "thread.stop", "thread.visit"]) {
+      for (const type of [
+        "message.dispatch",
+        "run.interrupt",
+        "thread.stop",
+        "thread.visit",
+        "thread.settle",
+        "thread.unsettle",
+        "thread.snooze",
+        "thread.unsnooze",
+      ]) {
         assert.match(yield* admitted(viewer, command({ type, threadId: mine })), /^refused/, type);
       }
     }),

@@ -1,0 +1,11 @@
+what: A call to a linked machine that does not answer fails with peer_unreachable, and the thread is told when its line is back.
+seam: OrchestratorMcpFailure gains the code, PeerMcpClient maps unreachable failures to it, and McpToolAccess.routed passes forwarded calls through UnreachableCalls.observe.
+home: apps/server/src/j5/a2a/line/UnreachableCallsService.ts
+decision: D46
+issue: 951
+drop_when: never
+paths:
+  - packages/contracts/src/orchestratorMcp.ts
+  - apps/server/src/peer/PeerMcpClient.ts
+  - apps/server/src/peer/PeerMcpClient.test.ts
+  - apps/server/src/mcp/McpToolAccess.ts

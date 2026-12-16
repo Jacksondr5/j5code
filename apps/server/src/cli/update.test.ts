@@ -29,8 +29,6 @@ import {
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import {
-  isBootServiceCgroup,
-  isBootServiceLauncherCommand,
   repointLauncher,
   resolveMirrorVersion,
   resolveNewestVersion,
@@ -50,39 +48,6 @@ const unrelatedLsof = ProcessRunner.ProcessRunner.of({
       stdoutInvalidUtf8: false,
       stderrInvalidUtf8: false,
     }),
-});
-
-// J5: `j5 update` must recognise the server its service supervises, under the
-// current unit name and the npm-era (0.0.43 and earlier) J5 one, and never a
-// hand-started server.
-it("recognises the J5 service's own server by cgroup or launcher", () => {
-  assert.isTrue(
-    isBootServiceCgroup(
-      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/j5code.service\n",
-    ),
-  );
-  assert.isTrue(
-    isBootServiceCgroup(
-      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/t3code.service\n",
-    ),
-  );
-  assert.isFalse(
-    isBootServiceCgroup(
-      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-tmux-1.scope\n",
-    ),
-  );
-  assert.isFalse(isBootServiceCgroup("0::/user.slice/user-1000.slice/session-3.scope\n"));
-  assert.isTrue(
-    isBootServiceLauncherCommand(
-      "/Users/theo/.j5code/runtime/versions/0.0.43/t3 __service-launcher",
-    ),
-  );
-  assert.isTrue(
-    isBootServiceLauncherCommand(
-      "/usr/local/bin/node /Users/theo/.j5code/runtime/service-launcher.mjs",
-    ),
-  );
-  assert.isFalse(isBootServiceLauncherCommand("-zsh"));
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -262,6 +227,32 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
       // Replaced, not written through.
       assert.equal(yield* fs.readFileString(oldExe), "");
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "linux")),
+  );
+
+  it.effect("repoints a recorded Windows launcher outside PATH", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const baseDir = path.join(root, "home");
+      const runtimeDir = path.join(baseDir, "runtime");
+      const launcher = path.join(root, "custom bin", "j5.cmd");
+      const launchedAs = path.join(runtimeDir, "versions", "1.0.0", "t3.exe");
+      const targetEntryPath = path.join(runtimeDir, "versions", "2.0.0", "t3.exe");
+      yield* fs.makeDirectory(runtimeDir, { recursive: true });
+      yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
+      yield* fs.writeFileString(launcher, `@echo off\r\n"${launchedAs}" %*`);
+      yield* fs.writeFileString(path.join(runtimeDir, "launchers"), `${launcher}\r\n`);
+
+      const repointed = yield* repointLauncher({ launchedAs, baseDir, targetEntryPath });
+
+      assert.equal(Option.getOrUndefined(repointed), launcher);
+      assert.equal(yield* fs.readFileString(launcher), `@echo off\r\n"${targetEntryPath}" %*`);
+    }).pipe(
+      Effect.scoped,
+      Effect.provideService(HostProcess.Platform, "win32"),
+      Effect.provideService(HostProcess.Environment, { PATH: "" }),
+    ),
   );
 
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(

@@ -1,0 +1,8 @@
+what: Mobile's persona and playbook forms are pushed settings pages, so Android's menus can draw over them.
+seam: Stack.tsx spreads j5SettingsFormRoutes into SETTINGS_SCREENS after SettingsAgents.
+home: apps/mobile/src/j5/agents/routes.ts
+decision: zone-2
+issue: 894
+drop_when: never
+paths:
+  - apps/mobile/src/Stack.tsx

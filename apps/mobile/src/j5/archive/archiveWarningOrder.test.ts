@@ -1,4 +1,4 @@
-import type { ArchiveWarningRow } from "@t3tools/client-runtime/j5/archive-flow";
+import type { ArchiveWarningRow } from "@t3tools/client-runtime/j5/archiveFlow";
 import { describe, expect, it } from "vite-plus/test";
 
 import { asksByUrgency } from "./archiveWarningOrder";

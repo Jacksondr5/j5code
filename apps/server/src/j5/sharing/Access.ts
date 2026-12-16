@@ -159,10 +159,10 @@ export interface AccessShape {
    */
   readonly ownersGeneration: Effect.Effect<number, PersonAccessStorageError>;
   /**
-   * Issues an MCP client's session, unless an Owner was lowered or removed since its approval was
-   * checked: the approval may have been an Owner's who is not one now, and is refused to be
-   * approved again. The session is recorded as its approver's, so lowering or removing them as an
-   * Owner ends it. Held under the same lock as a change of level, so the two never cross.
+   * Issues an MCP client's session unless an Owner was lowered or removed since its approval was
+   * checked, and records it as its approver's, so lowering or removing them ends it. Issued
+   * outside the lock a change of level holds, then recorded under it; one issued while the Owners
+   * changed is ended.
    */
   readonly issueMcpClient: <
     A extends { readonly token: string; readonly expiresAt: DateTime.DateTime },
@@ -380,6 +380,15 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(mcpStorage("record who approved an MCP client")));
   });
 
+  /** Ends a session issued for an approval that went stale, or whose approver was not recorded. */
+  const endUnrecordedMcpClient = Effect.fn("j5.sharing.access.endUnrecordedMcpClient")(
+    function* (issued: { readonly token: string }) {
+      const { sessionId } = yield* sessions.verify(issued.token);
+      yield* sessions.revoke(sessionId);
+    },
+    Effect.ignoreCause({ log: true }),
+  );
+
   /**
    * Ends the MCP clients `personId` approved once the change that lowers or removes them commits.
    * One that cannot be ended is named in the change's error and is ended by hand in Sharing &
@@ -573,15 +582,26 @@ const make = Effect.gen(function* () {
     ownersGeneration: committed(Ref.get(ownersGeneration)),
 
     issueMcpClient: Effect.fn("Access.issueMcpClient")(function (approval, issue) {
-      return committed(
-        Effect.gen(function* () {
-          if ((yield* Ref.get(ownersGeneration)) !== approval.generation) {
-            return yield* new StaleMcpApprovalError({});
-          }
-          const issued = yield* issue;
-          if (approval.approver !== null) yield* recordMcpApprover(approval.approver, issued);
-          return issued;
-        }),
+      const stillApproved = Ref.get(ownersGeneration).pipe(
+        Effect.flatMap((generation) =>
+          generation === approval.generation
+            ? Effect.void
+            : Effect.fail(new StaleMcpApprovalError({})),
+        ),
+      );
+      // Upstream issues under its Connect lock, which a pairing holds while it waits for SQLite's
+      // writer. Issuing inside this transaction would hold the writer and wait for that lock.
+      return stillApproved.pipe(
+        Effect.andThen(issue),
+        Effect.flatMap((issued) =>
+          committed(
+            Effect.gen(function* () {
+              yield* stillApproved;
+              if (approval.approver !== null) yield* recordMcpApprover(approval.approver, issued);
+              return issued;
+            }),
+          ).pipe(Effect.tapError(() => endUnrecordedMcpClient(issued))),
+        ),
       );
     }),
   });

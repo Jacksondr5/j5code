@@ -67,6 +67,7 @@ export const layer: Layer.Layer<ThreadRegistration, never, A2AHomeRegistrar | Sq
             AND deleted_at IS NULL
             AND COALESCE(json_extract(payload_json, '$.lineage.relationshipToParent'), '') <> 'subagent'
             AND COALESCE(json_extract(payload_json, '$.lineage.sideChat'), 0) <> 1
+            AND COALESCE(json_extract(payload_json, '$.lineage.workflowStep'), 0) <> 1
             AND json_extract(payload_json, '$.delegatedFrom') IS NULL
         `.pipe(
           Effect.map((rows) =>

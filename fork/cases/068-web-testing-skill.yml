@@ -1,0 +1,8 @@
+what: Upstream's web testing skill uses J5's state paths, points at j5-live-test to start the app, and gives Browser panel steps that work on a headless host.
+seam: Edits in place to upstream's test-t3-app skill, keeping its structure and voice.
+home: .agents/skills/j5-live-test/
+decision: zone-2
+issue: 546
+drop_when: never
+paths:
+  - .agents/skills/test-t3-app/SKILL.md

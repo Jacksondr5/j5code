@@ -37,7 +37,7 @@ export const pinMigrationHistory: ReadonlyArray<readonly [number, string]> = [
 /**
  * A database created at pin 67a2be0fdb: upstream's 1–53, then `54 = OrchestrationV2` and
  * `55 = RemoveRedundantProjectionIndexes`. Upstream's 055 and 056 are those two migrations
- * unchanged (the migration audit enforces this), so they reproduce the pin schema exactly.
+ * unchanged, so they reproduce the pin schema exactly.
  */
 export const installPin = Effect.fn("test.installPin")(function* (
   createdAt = "2026-09-26 20:29:48",

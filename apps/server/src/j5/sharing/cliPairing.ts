@@ -33,7 +33,8 @@ import { isProcessAlive, readPersistedServerRuntimeState } from "../../serverRun
 import { ensureLocalOperatorHumanPerson } from "../a2a/HumanPersonRegistry.ts";
 import { cliEnvironmentAuth } from "./AccessGate.ts";
 import { PairingIntents } from "./PairingIntents.ts";
-import { type Person, PersonAccess, personNameKey } from "./PersonAccess.ts";
+import { type Person, PersonAccess } from "./PersonAccess.ts";
+import { personNameKey } from "./personNames.ts";
 
 /**
  * `j5 pair` and `j5 auth pairing create` link one more device of an Owner's own (D36; People and

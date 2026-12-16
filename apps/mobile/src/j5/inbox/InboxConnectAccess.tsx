@@ -7,8 +7,9 @@ import {
   declinedToast,
   letInToast,
   requestName,
-} from "@t3tools/client-runtime/j5/access-requests";
+} from "@t3tools/client-runtime/j5/accessRequests";
 import {
+  changeSaved,
   levelLabel,
   levelsAt,
   refusalWords,
@@ -397,11 +398,15 @@ function SuspensionCard(props: {
         input: { personId: person.personId },
       });
       if (result._tag === "Failure") {
+        const reason = refusal(result, item.environmentLabel, resolve);
+        // A removal that saved, with only a device left to sign out, says so without "Could not".
         refused.push(
-          gt("Could not remove {name}: {reason}", {
-            name: person.personName ?? gt("Someone without a name yet"),
-            reason: refusal(result, item.environmentLabel, resolve),
-          }),
+          changeSaved(squashAtomCommandFailure(result))
+            ? reason
+            : gt("Could not remove {name}: {reason}", {
+                name: person.personName ?? gt("Someone without a name yet"),
+                reason,
+              }),
         );
       }
     }

@@ -1,4 +1,4 @@
-import { removeSeat } from "@t3tools/client-runtime/j5/crew-proposals";
+import { removeSeat } from "@t3tools/client-runtime/j5/crewProposals";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

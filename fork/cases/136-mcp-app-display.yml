@@ -1,0 +1,16 @@
+what: Each device can show MCP Apps inline, collapsed or not at all, on web and mobile.
+seam: Timeline entries pass through J5's Off filter, the mcp-app row renders J5McpAppRow, and Settings mounts J5's control and search entry.
+home: apps/web/src/j5/mcpApps/
+decision: D55
+issue: 1373
+drop_when: upstream ships its own display control for MCP Apps
+paths:
+  - apps/web/src/hooks/useIncrementalTimelineEntries.ts
+  - apps/web/src/components/chat/MessagesTimeline.tsx
+  - apps/web/src/components/settings/SettingsPanels.tsx
+  - apps/web/src/components/settings/settingsSearch.ts
+  - apps/mobile/src/lib/threadActivity.ts
+  - apps/mobile/src/state/use-thread-composer-state.ts
+  - apps/mobile/src/features/threads/ThreadFeed.tsx
+  - apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx
+  - apps/mobile/src/features/settings/settings-search.ts

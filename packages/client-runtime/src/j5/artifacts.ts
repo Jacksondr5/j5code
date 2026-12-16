@@ -68,7 +68,12 @@ export function artifactDataUrl(content: ArtifactContent) {
 
 export class ArtifactHttpError extends Schema.TaggedError<ArtifactHttpError>()(
   "ArtifactHttpError",
-  { status: Schema.Number, detail: Schema.String },
+  {
+    status: Schema.Number,
+    detail: Schema.String,
+    /** The server's code for the failure, which the client words (`refusalWords`). */
+    code: Schema.optionalKey(Schema.String),
+  },
 ) {
   override get message(): string {
     return this.detail;
@@ -102,7 +107,11 @@ export const readArtifact = Effect.fn("j5.artifacts.client.read")(function* (
   const response = yield* executeJ5Request(prepared, request, REQUEST_TIMEOUT_MS).pipe(
     Effect.mapError((error) =>
       error._tag === "J5HttpError"
-        ? new ArtifactHttpError({ status: error.status, detail: error.detail })
+        ? new ArtifactHttpError({
+            status: error.status,
+            detail: error.detail,
+            ...(error.code === undefined ? {} : { code: error.code }),
+          })
         : new ArtifactHttpError({ status: 0, detail: error.message }),
     ),
   );

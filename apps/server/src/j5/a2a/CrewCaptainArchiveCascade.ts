@@ -8,6 +8,7 @@ import * as Result from "effect/Result";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import {
   AgentCrewInstanceService,
@@ -62,7 +63,12 @@ export const layer = Layer.effect(
     const threads = yield* ThreadManagementService;
     const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
     const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
-    const provideThreads = Effect.provideService(ThreadManagementService, threads);
+    const terminals = yield* TerminalManager.TerminalManager;
+    const provideThreads = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.provideService(ThreadManagementService, threads),
+        Effect.provideService(TerminalManager.TerminalManager, terminals),
+      );
 
     /**
      * A settle or restore of a seat on another machine runs there by the same code. One its host

@@ -142,7 +142,7 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
     }
   }
 
-  // The service launcher loads outside the embedded CLI; without J5CODE_HOME it exits right away.
+  // The service launcher loads outside the embedded CLI; without T3CODE_HOME it exits right away.
   const launcher = yield* runExecutable(executable, ["__service-launcher"], contentDir);
   if (launcher.exitCode !== 1 || !launcher.stderr.includes("J5CODE_HOME is required")) {
     return yield* new CliArchiveSmokeError({

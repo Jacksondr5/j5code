@@ -1,4 +1,4 @@
-import { isSignInReturn } from "@t3tools/client-runtime/j5/sign-in";
+import { isSignInReturn } from "@t3tools/client-runtime/j5/signIn";
 import { isMarkedShareLink, type LinkDescription } from "@t3tools/contracts/j5";
 import { T, useGT, Var } from "gt-react";
 import { type ComponentProps, useEffect, useState } from "react";

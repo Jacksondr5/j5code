@@ -1102,10 +1102,12 @@ describe("editing imported agents", () => {
       const file = path.join(stateDir, "imported-agent-personas.json");
       const before = yield* fs.readFileString(file);
       for (const authorityPolicy of ["diagnostic", "publish-only"] as const) {
-        const error = yield* library
-          // @ts-expect-error untyped input must also fail before writing.
-          .editImported({ ...edit(), access: authorityPolicy })
-          .pipe(Effect.flip);
+        const error = yield* (
+          library
+            // @ts-expect-error untyped input must also fail before writing.
+            .editImported({ ...edit(), access: authorityPolicy })
+            .pipe(Effect.flip)
+        );
         assert.include(String(error), "Invalid agent details");
         assert.equal(yield* fs.readFileString(file), before);
         assert.deepEqual(
@@ -1619,10 +1621,12 @@ describe("personal agents", () => {
         modelRoute: custom.modelRoute,
       };
       for (const authorityPolicy of ["diagnostic", "publish-only"] as const) {
-        const error = yield* library
-          // @ts-expect-error untyped input must also fail before writing.
-          .createPersona({ ...input, access: authorityPolicy })
-          .pipe(Effect.flip);
+        const error = yield* (
+          library
+            // @ts-expect-error untyped input must also fail before writing.
+            .createPersona({ ...input, access: authorityPolicy })
+            .pipe(Effect.flip)
+        );
         assert.include(String(error), "Invalid agent details");
         assert.isFalse(yield* fs.exists(path.join(stateDir, "imported-agent-personas.json")));
       }

@@ -14,7 +14,7 @@ import {
   type CrewNoticeLine,
   type CrewNoticeMessage,
   type CrewNoticePresentation,
-} from "@t3tools/client-runtime/j5/crew-notices";
+} from "@t3tools/client-runtime/j5/crewNotices";
 
 import {
   J5NoticeActions,

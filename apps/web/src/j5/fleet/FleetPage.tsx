@@ -33,7 +33,7 @@ import { PlaybookRunsSection } from "../playbooks/PlaybookRunsSection";
 import { fleetDetailSourcesAtom, j5Environment } from "../state";
 import { useLogicalProjects } from "../logicalProjects";
 import { requestConfirmDialog } from "../../confirmDialog";
-import type { ArchiveWarningCrew } from "@t3tools/client-runtime/j5/archive-flow";
+import type { ArchiveWarningCrew } from "@t3tools/client-runtime/j5/archiveFlow";
 import {
   ArchiveWarningCrewSeats,
   ArchiveWarningWorktreeSection,
@@ -47,7 +47,7 @@ import {
   hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
-} from "@t3tools/client-runtime/j5/crew-state";
+} from "@t3tools/client-runtime/j5/crewState";
 import { stopCrew } from "../crew/crewStopClient";
 import {
   countFleetProjects,
@@ -78,6 +78,9 @@ import {
   FleetSourceReadout,
   FleetCrewSummary,
 } from "./FleetFacts";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 /** Header and rows share one template so the Project, Status, asks, and activity columns line up. */
 const FLEET_GRID_CLASS =
@@ -391,7 +394,7 @@ function FleetNodeRows(
       toastManager.add({
         type: "error",
         title: gt("Could not stop crew {crewName}", { crewName: crew.crewName }),
-        description: error instanceof Error ? error.message : String(error),
+        description: failureText(error, serverLabel(environmentId), String(error), m),
       });
     }
     setBusy(null);
@@ -460,13 +463,22 @@ function FleetNodeRows(
     if (!confirmed) return;
     setBusy(crew.crewInstanceId);
     try {
-      await archiveCrew(environmentId, crew.crewInstanceId);
+      const result = await archiveCrew(environmentId, crew.crewInstanceId);
+      if (result.worktrees.some((worktree) => worktree.reason === "task_folder")) {
+        toastManager.add({
+          type: "info",
+          title: gt("Some of {crewName}''s worktrees were kept", { crewName: crew.crewName }),
+          description: gt(
+            "A worktree that holds several repositories stays. Storage cleanup removes it later.",
+          ),
+        });
+      }
       refreshFleet();
     } catch (error) {
       toastManager.add({
         type: "error",
         title: gt("Could not archive crew {crewName}", { crewName: crew.crewName }),
-        description: error instanceof Error ? error.message : String(error),
+        description: failureText(error, serverLabel(environmentId), String(error), m),
       });
     }
     setBusy(null);

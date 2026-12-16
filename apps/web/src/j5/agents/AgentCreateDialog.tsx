@@ -5,7 +5,7 @@ import {
   agentPersonaPolicyDrivers,
   defaultAgentPersonaModelRoute,
   type AgentPersonaCreateDraft,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";

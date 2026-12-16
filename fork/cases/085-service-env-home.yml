@@ -1,0 +1,9 @@
+what: A service's service.env cannot move it to another J5 home.
+seam: serviceLauncher.ts adds J5CODE_HOME to MANAGED_SERVICE_ENV_NAMES, the names it drops from service.env.
+home: apps/server/src/serviceLauncher.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/serviceLauncher.ts
+  - apps/server/src/serviceLauncher.test.ts

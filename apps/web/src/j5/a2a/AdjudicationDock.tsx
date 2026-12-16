@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipeline";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -22,7 +22,7 @@ import {
   hasMoreThanExcerpt,
   isAskAlreadyClosed,
   pickShownAsk,
-} from "@t3tools/client-runtime/j5/adjudication-dock";
+} from "@t3tools/client-runtime/j5/adjudicationDock";
 import {
   AnswerAttachButton,
   AnswerAttachmentStrip,
@@ -45,6 +45,9 @@ import { answerHumanExchange, type HumanInboxItem } from "./humanInboxClient";
 import { setInboxAnswerText, useInboxAnswerTexts } from "./inboxAnswerDrafts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 const urgencyBadge = {
   blocking: {
@@ -188,7 +191,12 @@ export function AdjudicationDock(props: {
       } else {
         sends.setError(
           answerKey,
-          cause instanceof Error ? cause.message : gt("Could not deliver the answer."),
+          failureText(
+            cause,
+            serverLabel(environmentId ?? null),
+            gt("Could not deliver the answer."),
+            m,
+          ),
         );
       }
     }

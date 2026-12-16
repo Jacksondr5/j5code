@@ -10,8 +10,11 @@ import { j5Environment } from "../state";
 import {
   toPendingApproval,
   type ScopedCrewRuntimeRequest,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { refreshCrewRuntimeRequests, respondCrewRuntimeRequest } from "./crewRuntimeRequestsClient";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 const itemKey = (request: ScopedCrewRuntimeRequest) =>
   `${request.environmentId}:${request.threadId}:${request.requestId}`;
@@ -41,7 +44,14 @@ export function CrewRuntimeRequestsSection(props: {
         decision,
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : gt("Could not answer the request."));
+      setError(
+        failureText(
+          cause,
+          serverLabel(request.environmentId),
+          gt("Could not answer the request."),
+          m,
+        ),
+      );
     }
     notifyHumanInboxChanged(request.environmentId);
     await refreshCrewRuntimeRequests(request.environmentId).catch(() => undefined);

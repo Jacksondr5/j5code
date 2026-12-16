@@ -1,12 +1,12 @@
 ---
 name: j5-whats-new
-description: Load it before making or changing a "What's new" page on J5 Code's marketing site (apps/marketing, whats-new/<version>) or the in-app highlight that links to one. Jackson's decisions for these pages, on how they show the app, what a reader can do, what they say, and how they reach him.
+description: Load it before making or changing a "What's new" page on J5 Code's marketing site (apps/j5-marketing, whats-new/<version>) or the in-app highlight that links to one. Jackson's decisions for these pages, on how they show the app, what a reader can do, what they say, and how they reach him.
 ---
 
 # What's new pages
 
 These are Jackson's decisions for the release pages at
-`apps/marketing/src/pages/whats-new/`. They are his calls, not general design
+`apps/j5-marketing/src/pages/whats-new/`. They are his calls, not general design
 advice. A departure from one blocks a page. Where one says "for now", ask him
 before you change it.
 

@@ -1,0 +1,118 @@
+---
+import PersonAvatar from "./PersonAvatar.astro";
+import { emailOf, PEOPLE, type PersonKey } from "./people";
+
+/**
+ * sharing/PersonCard.tsx: a person's avatar, and their name where the place draws one, open their
+ * card on hover or tap, with the full name and the account's verified email. lib/whatsNew0055.ts
+ * opens it.
+ */
+interface Props {
+  person: PersonKey;
+  size: "sm" | "md";
+  hot?: boolean;
+  faded?: boolean;
+}
+
+const { person, size, hot = false, faded = false } = Astro.props;
+const { name } = PEOPLE[person];
+const named = Astro.slots.has("default");
+---
+
+<span class="pcard" data-pcard>
+  <button
+    type="button"
+    class:list={["pcard__trigger", `pcard__trigger--${size}`, { "pcard__trigger--round": !named }]}
+    aria-label={named ? undefined : name}
+    aria-expanded="false"
+    data-pcard-trigger
+    data-hot={hot ? "" : undefined}
+  >
+    <span class:list={{ pcard__faded: faded }} data-pcard-avatar><PersonAvatar person={person} size={size} /></span>
+    <slot />
+  </button>
+  <span class="popup-a pcard__popup" role="dialog" aria-label={name} hidden data-pcard-popup>
+    <span data-pcard-avatar><PersonAvatar person={person} size="lg" /></span>
+    <span class="pcard__lines">
+      <span class="pcard__name" data-pcard-name>{name}</span>
+      <span class="pcard__email" data-pcard-email>{emailOf(person)}</span>
+    </span>
+  </span>
+</span>
+
+<style>
+  .pcard {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+  }
+
+  .pcard__trigger {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: default;
+  }
+
+  .pcard__trigger--round {
+    border-radius: 999px;
+  }
+
+  .pcard__trigger:focus-visible {
+    outline: 2px solid var(--a-primary);
+    outline-offset: -2px;
+  }
+
+  .pcard__trigger--sm {
+    gap: 8px;
+  }
+
+  .pcard__trigger--md {
+    gap: 10px;
+  }
+
+  .pcard__faded {
+    display: inline-flex;
+    opacity: 0.5;
+  }
+
+  .pcard .pcard__popup {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    max-width: min(288px, calc(100vw - 48px));
+    padding: 8px 12px;
+  }
+
+  .pcard__lines {
+    display: grid;
+    min-width: 0;
+  }
+
+  .pcard__name {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    overflow-wrap: break-word;
+    color: var(--a-fg);
+  }
+
+  .pcard__email {
+    font-size: 12px;
+    line-height: 16px;
+    word-break: break-all;
+    color: var(--a-muted-fg);
+  }
+</style>

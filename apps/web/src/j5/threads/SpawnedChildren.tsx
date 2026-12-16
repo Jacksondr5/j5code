@@ -27,7 +27,7 @@ import { useThreadShells } from "../../state/entities";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
-import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
+import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crewState";
 import { stopCrew } from "../crew/crewStopClient";
 import { j5Environment } from "../state";
 import { useSpawnedChildren, type SpawnedChild } from "./SpawnedChildrenClient";
@@ -37,8 +37,11 @@ import {
   spawnedGroupExpansionKey,
   stoppableCrew,
   type SpawnedChildGroup,
-} from "@t3tools/client-runtime/j5/spawned-children";
+} from "@t3tools/client-runtime/j5/spawnedChildren";
 import { readExpandedSpawnParents, writeExpandedSpawnParents } from "./spawnedChildren.logic";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 // One process-wide expansion set, mirrored to localStorage, shared by every card.
 const expansionListeners = new Set<() => void>();
@@ -218,9 +221,11 @@ function SpawnedChildGroupRows(
                   toastManager.add({
                     type: "error",
                     title: gt("Could not stop crew {crewName}", { crewName: stoppable.crewName }),
-                    description: (error instanceof Error
-                      ? error.message
-                      : String(error)
+                    description: failureText(
+                      error,
+                      serverLabel(props.environmentId),
+                      String(error),
+                      m,
                     ).replaceAll(stoppable.crewInstanceId, stoppable.crewName),
                   });
                 })

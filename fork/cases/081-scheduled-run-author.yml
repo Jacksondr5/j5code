@@ -1,0 +1,8 @@
+what: A scheduled task's run in a shared conversation names who scheduled it, and fails when that person can no longer write there.
+seam: runtimeLayer.ts provides scheduledRuns.layer to layerScheduledTaskProvided alone, decorating the thread management and launch it sees.
+home: apps/server/src/j5/sharing/scheduledRuns.ts
+decision: zone-2
+issue: 636
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/runtimeLayer.ts

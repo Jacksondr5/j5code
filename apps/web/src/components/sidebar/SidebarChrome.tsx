@@ -5,7 +5,6 @@ import {
   FolderArchiveIcon,
   SettingsIcon,
 } from "lucide-react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -14,6 +13,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { HumanInboxBell } from "../../j5/a2a/HumanInboxBell";
+import { useArtifactsSearch } from "../../j5/artifacts/artifactsLink";
 import { J5Wordmark } from "../../j5/branding/J5Wordmark";
 import { FleetRailEntry } from "../../j5/fleet/FleetRailEntry";
 import { SidebarHighlightsButton } from "../../j5/highlights/SidebarHighlightsButton";
@@ -26,7 +26,6 @@ import {
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { useThreadShells } from "../../state/entities";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -245,13 +244,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebar();
-  const pathname = useLocation({ select: (location) => location.pathname });
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
-  const threads = useThreadShells();
+  const artifactsSearch = useArtifactsSearch();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -282,26 +280,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
   const handleArtifactsClick = () => {
     closeMobileSidebar();
-    const segments = pathname.split("/").filter(Boolean);
-    const environmentId =
-      segments.length === 2 && segments[0] !== "settings"
-        ? (decodeURIComponent(segments[0]!) as EnvironmentId)
-        : null;
-    const threadId =
-      segments.length === 2 && segments[0] !== "settings"
-        ? (decodeURIComponent(segments[1]!) as ThreadId)
-        : null;
-    const currentThread =
-      environmentId === null || threadId === null
-        ? undefined
-        : threads.find(
-            (thread) => thread.environmentId === environmentId && thread.id === threadId,
-          );
-    const search =
-      currentThread === undefined
-        ? {}
-        : { environmentId: currentThread.environmentId, projectId: currentThread.projectId };
-    void navigate({ to: "/artifacts", search });
+    void navigate({ to: "/artifacts", search: artifactsSearch() });
   };
 
   const handleBackClick = () => {

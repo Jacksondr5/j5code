@@ -15,6 +15,7 @@ import {
   linkMeta,
   minuteMs,
   raisesToWriting,
+  showsAccess,
   summaryParts,
   widenTargets,
   widerLabel,
@@ -248,6 +249,35 @@ describe("what a person holds, in a line", () => {
       { kind: "project", level: "collaborator", projectId: PROJECT },
       { kind: "threads", level: "viewer", count: 2 },
     ]);
+  });
+});
+
+describe("whether a People row shows Access", () => {
+  const onThread = {
+    scope: { kind: "thread" as const, threadId: THREAD },
+    level: "viewer" as const,
+  };
+  const onServer = { scope: { kind: "server" as const }, level: "owner" as const };
+  const row = (overrides: Partial<Pick<PeopleEntry, "levels" | "firstOwner" | "you">>) => ({
+    levels: [onServer],
+    firstOwner: false,
+    you: false,
+    ...overrides,
+  });
+
+  it("is hidden where it would only repeat the summary", () => {
+    expect(showsAccess(row({ firstOwner: true, you: true }), true)).toBe(false);
+    expect(showsAccess(row({}), false)).toBe(false);
+  });
+
+  it("names the one thread a person holds, which the summary only counts", () => {
+    expect(showsAccess(row({ levels: [onThread] }), false)).toBe(true);
+  });
+
+  it("is shown for a control, Leave, or more than one place", () => {
+    expect(showsAccess(row({}), true)).toBe(true);
+    expect(showsAccess(row({ you: true }), false)).toBe(true);
+    expect(showsAccess(row({ levels: [onServer, onThread] }), false)).toBe(true);
   });
 });
 

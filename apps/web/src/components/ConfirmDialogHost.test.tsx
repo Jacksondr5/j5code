@@ -4,11 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { resetConfirmDialogForTests } from "../confirmDialog";
 import { ArchiveWarningContent } from "../j5/a2a/ArchiveWarningContent";
-import {
-  ConfirmationDescription,
-  resolveConfirmDialogActionLabel,
-  resolveConfirmDialogCopy,
-} from "./ConfirmDialogHost";
+import { resolveConfirmDialogActionLabel } from "./ConfirmDialogHost";
 
 // Static markup has no initialized GT, so the hooks resolve English the way `m` does before GT starts.
 vi.mock("gt-react", async (importOriginal) => {
@@ -40,51 +36,38 @@ describe("archive warning confirmation content", () => {
     resetConfirmDialogForTests();
   });
 
-  it("keeps existing string callers' title and description rendering unchanged", () => {
-    const markup = renderToStaticMarkup(
-      <ConfirmationDescription message="Archive thread?\nThis is the existing description." />,
-    );
-
-    expect(resolveConfirmDialogCopy("Archive thread?\nThis is the existing description.")).toEqual({
-      title: "Archive thread?",
-      description: "This is the existing description.",
-    });
-    expect(markup).toContain("This is the existing description.");
+  it("labels the action Confirm unless the caller names it", () => {
     expect(resolveConfirmDialogActionLabel()).toBe("Confirm");
+    expect(resolveConfirmDialogActionLabel("Archive anyway")).toBe("Archive anyway");
   });
 
-  it("renders typed J5 content through the host's optional slot", () => {
+  it("renders the open asks an archive would terminate", () => {
     const markup = renderToStaticMarkup(
-      <ConfirmationDescription
-        message="Archive Release agent?"
-        content={
-          <ArchiveWarningContent
-            payload={{
-              threadTitle: "Release agent",
-              factsUnavailable: false,
-              placement: { state: "none" },
-              openAsks: [
-                {
-                  direction: "inbound",
-                  participant: {
-                    displayName: "Unnamed participant",
-                    tooltipParticipantId: "agent:unknown-counterparty",
-                  },
-                  urgency: "blocking",
-                  intent: "Resolve the migration order before archiving this agent.",
-                  openedAt: "2026-09-01T21:00:00.000Z",
-                },
-                {
-                  direction: "outbound",
-                  participant: { displayName: "Jackson (inbox)", tooltipParticipantId: null },
-                  urgency: "soon",
-                  intent: "Confirm the handoff.",
-                  openedAt: "2026-09-02T00:45:00.000Z",
-                },
-              ],
-            }}
-          />
-        }
+      <ArchiveWarningContent
+        payload={{
+          threadTitle: "Release agent",
+          factsUnavailable: false,
+          placement: { state: "none" },
+          openAsks: [
+            {
+              direction: "inbound",
+              participant: {
+                displayName: "Unnamed participant",
+                tooltipParticipantId: "agent:unknown-counterparty",
+              },
+              urgency: "blocking",
+              intent: "Resolve the migration order before archiving this agent.",
+              openedAt: "2026-09-01T21:00:00.000Z",
+            },
+            {
+              direction: "outbound",
+              participant: { displayName: "Jackson (inbox)", tooltipParticipantId: null },
+              urgency: "soon",
+              intent: "Confirm the handoff.",
+              openedAt: "2026-09-02T00:45:00.000Z",
+            },
+          ],
+        }}
       />,
     );
 
@@ -107,6 +90,5 @@ describe("archive warning confirmation content", () => {
       "Worktrees, branches, and pull requests remain. Cleanup is a separate action.",
     );
     expect(markup).not.toContain("waiter");
-    expect(resolveConfirmDialogActionLabel("Archive anyway")).toBe("Archive anyway");
   });
 });

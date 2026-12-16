@@ -1,4 +1,4 @@
-import { draftAgentAssignmentPreview } from "@t3tools/client-runtime/j5/agent-personas";
+import { draftAgentAssignmentPreview } from "@t3tools/client-runtime/j5/agentPersonas";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 
@@ -25,4 +25,11 @@ export function useDraftAgentAssignment(
     if (draftKey !== null) clearDraftAgent(draftKey);
   }, [draftKey]);
   return { personaId, assignment, clear };
+}
+
+/** A draft's shell carrying its chosen persona, so the composer shows it in place of the model control. */
+export function withDraftAgentAssignment<
+  Shell extends { readonly agentPersonaAssignment?: unknown },
+>(shell: Shell, assignment: Shell["agentPersonaAssignment"] | null): Shell {
+  return assignment ? { ...shell, agentPersonaAssignment: assignment } : shell;
 }

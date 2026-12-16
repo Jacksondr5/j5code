@@ -27,7 +27,7 @@ import {
   requestTicketOf,
   signInAppOf,
   signInOutcomeOf,
-} from "@t3tools/client-runtime/j5/sign-in";
+} from "@t3tools/client-runtime/j5/signIn";
 import { InvitationResult } from "./InvitationPages";
 import { CouldNotReach, type Description, Page, SignInButton, useDescription } from "./signInPage";
 

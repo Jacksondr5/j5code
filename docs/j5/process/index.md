@@ -13,3 +13,5 @@ is deliberately not here: that lives in the operator's playbooks, outside the re
   rules that govern the code itself.
 - [Merging upstream](upstream-merge.md) — the checklist every upstream T3 Code advance follows.
 - [Pull requests](pull-requests.md) — the PR checklist, explained.
+- [Editing upstream files](editing-upstream-files.md) — the shape of a J5 edit to a file upstream owns, and
+  how to review one.

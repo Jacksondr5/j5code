@@ -99,7 +99,7 @@ const refuse = (message: string) => new AgentPersonaDraftError({ message });
 
 const entryText = (entry: AgentPersonaModelEntry) =>
   "driver" in entry
-    ? `${entry.driver} ${entry.model} (${entry.reasoningEffort})`
+    ? `${entry.driver} ${entry.model}${entry.reasoningEffort === undefined ? "" : ` (${entry.reasoningEffort})`}`
     : `${entry.instanceId} ${entry.model}${(entry.options ?? []).map(({ id, value }) => ` ${id}=${String(value)}`).join("")}`;
 const modelsText = (route: ReadonlyArray<AgentPersonaModelEntry>) =>
   route.map((entry, index) => `${index + 1}. ${entryText(entry)}`).join("; ");

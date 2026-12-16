@@ -1,9 +1,13 @@
-const REPO = "Jacksondr5/j5code";
+const REPO = "pingdotgg/t3code";
 
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
+export const NIGHTLY_RELEASES_URL = `${RELEASES_URL}?q=nightly&expanded=true`;
 
-const API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-const CACHE_KEY = "j5code-latest-release";
+const LATEST_API_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+// GitHub's latest endpoint excludes prereleases; the newest nightly comes from the ordered release list.
+const LIST_API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
+
+export type ReleaseChannel = "stable" | "nightly";
 
 export interface ReleaseAsset {
   name: string;
@@ -13,42 +17,43 @@ export interface ReleaseAsset {
 export interface Release {
   tag_name: string;
   html_url: string;
+  published_at: string;
   assets: ReleaseAsset[];
 }
 
-export async function fetchLatestRelease(): Promise<Release> {
-  const cached = sessionStorage.getItem(CACHE_KEY);
+function cacheKey(channel: ReleaseChannel) {
+  return `t3code-${channel}-release`;
+}
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`GitHub API responded ${response.status}`);
+  return response.json();
+}
+
+async function fetchStable(): Promise<Release> {
+  return fetchJson(LATEST_API_URL);
+}
+
+async function fetchNightly(): Promise<Release> {
+  const list = await fetchJson<Release[]>(LIST_API_URL);
+  const nightly = Array.isArray(list)
+    ? list.find((release) => release.tag_name?.includes("-nightly."))
+    : undefined;
+  if (!nightly) throw new Error("No nightly release in the latest page");
+  return nightly;
+}
+
+export async function fetchLatestRelease(channel: ReleaseChannel = "stable"): Promise<Release> {
+  const key = cacheKey(channel);
+  const cached = sessionStorage.getItem(key);
   if (cached) return JSON.parse(cached);
 
-  // A rate limit (403) or a missing release (404) still resolves with a JSON
-  // error body, so check both the status and the shape before trusting it.
-  const response = await fetch(API_URL);
-  if (!response.ok) throw new Error(`GitHub releases API returned ${response.status}`);
-  const data = (await response.json()) as Partial<Release>;
-  if (typeof data.tag_name !== "string" || !Array.isArray(data.assets)) {
-    throw new Error("GitHub releases API returned no release");
+  const data = channel === "nightly" ? await fetchNightly() : await fetchStable();
+
+  if (data?.assets) {
+    sessionStorage.setItem(key, JSON.stringify(data));
   }
 
-  sessionStorage.setItem(CACHE_KEY, JSON.stringify(data));
-  return data as Release;
-}
-
-/** The desktop installer whose file name ends with `suffix`, such as `-arm64.dmg` or `-x64.exe`. */
-export function pickAsset(assets: ReleaseAsset[], suffix: string): string | undefined {
-  return assets.find((a) => a.name.endsWith(suffix))?.browser_download_url;
-}
-
-export function pickMacAsset(assets: ReleaseAsset[]): string | undefined {
-  return pickAsset(assets, "-arm64.dmg");
-}
-
-export function detectPlatform(): "mac" | "win" | "linux" | undefined {
-  const ua = navigator.userAgent;
-  // iPhones and older iPads cannot run the DMG. Modern iPadOS reports a
-  // Macintosh user agent and is indistinguishable here.
-  if (/iPhone|iPad|iPod/.test(ua)) return undefined;
-  if (/Mac/.test(ua)) return "mac";
-  if (/Win/.test(ua)) return "win";
-  if (/Linux|X11/.test(ua)) return "linux";
-  return undefined;
+  return data;
 }

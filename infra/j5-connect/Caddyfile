@@ -4,6 +4,8 @@
 }
 
 {$J5_CONNECT_HOST} {
+	# Dex's root page names Dex, and holds nothing a person needs.
+	redir / https://j5.codes 302
 	reverse_proxy /j5/registrations* 127.0.0.1:5559
 	reverse_proxy 127.0.0.1:5556
 }

@@ -35,11 +35,8 @@ function recordEffect(action: string) {
 }
 
 vi.mock("../components/CustomSnoozeDialog", () => ({ requestCustomSnooze: vi.fn() }));
-// J5 (case 21): the archive door's preflight has its own tests; here it passes straight through.
-vi.mock("../confirmDialog", () => ({ requestConfirmDialog: vi.fn() }));
-vi.mock("../j5/a2a/archiveFlow", () => ({
-  archiveWithPreflight: (input: { readonly archive: () => unknown }) => input.archive(),
-}));
+// J5 (case 21): the archive door's preflight has its own tests; here every archive is clean.
+vi.mock("../j5/a2a/archiveFlow", () => ({ archiveGate: async () => "clean" }));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
@@ -50,6 +47,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("../state/session", () => ({
   readEnvironmentScope: (environmentId: string, scope: string) =>
     scope === AuthOrchestrationOperateScope && state.granted.has(environmentId),
+  readEnvironmentScopeDenied: (environmentId: string) => !state.granted.has(environmentId),
 }));
 vi.mock("../state/entities", () => ({
   readEnvironmentServerConfigLoaded: () => true,

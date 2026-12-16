@@ -2,6 +2,7 @@ import { msg } from "gt-react-native";
 import { useEffect, useState } from "react";
 
 import { m } from "../../i18n/messages";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
 
 export type Load<T> =
   | { readonly status: "loading" }
@@ -35,7 +36,12 @@ export function visibleRead<T>(
 }
 
 /** One read from the server, again on each pull to refresh; a stale answer is dropped. */
-export function useServerRead<T>(resource: string | null, read: () => Promise<T>) {
+export function useServerRead<T>(
+  resource: string | null,
+  read: () => Promise<T>,
+  /** The server the read goes to, so its failure can name it. */
+  server: string | null = null,
+) {
   const [refresh, setRefresh] = useState(0);
   const [settled, setSettled] = useState<SettledRead<T> | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the artifact store on the server, which React can't derive.
@@ -48,7 +54,7 @@ export function useServerRead<T>(resource: string | null, read: () => Promise<T>
       (error: unknown) =>
         settle({
           status: "error",
-          message: error instanceof Error ? error.message : m(msg("Couldn't read artifacts.")),
+          message: failureText(error, server, m(msg("Couldn't read artifacts.")), m),
         }),
     );
     return () => {

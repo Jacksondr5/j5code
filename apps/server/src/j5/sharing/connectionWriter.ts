@@ -1,5 +1,5 @@
 import type { ProjectId, ThreadId } from "@t3tools/contracts";
-import { J5ActionError, levelReaches } from "@t3tools/contracts/j5";
+import { J5ActionError, J5_NOT_SHARED_MESSAGE, levelReaches } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 
 import { PersonAccess, type SessionIdentity, isWide } from "./PersonAccess.ts";
@@ -60,7 +60,7 @@ const refusal = (needs: "write" | "read") =>
     message:
       needs === "write"
         ? "You cannot write to this thread, so this is not yours to answer."
-        : "This is not shared with you on this server.",
+        : J5_NOT_SHARED_MESSAGE,
   });
 
 /**

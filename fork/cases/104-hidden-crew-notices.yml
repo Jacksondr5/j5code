@@ -1,0 +1,9 @@
+what: A Crew notice with nothing for the person takes no timeline row on web or mobile, while still bounding the turn it started.
+seam: withoutHiddenCrewNotices wraps the derived rows in MessagesTimeline's useStableRows call and mobile ThreadFeed's derived feed.
+home: packages/client-runtime/src/j5/crewNotices.ts
+decision: zone-2
+issue: 741
+drop_when: never
+paths:
+  - apps/web/src/components/chat/MessagesTimeline.tsx
+  - apps/mobile/src/features/threads/ThreadFeed.tsx

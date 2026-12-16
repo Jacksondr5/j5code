@@ -1,0 +1,8 @@
+what: Upstream's untranslated-copy rule treats "J5 Code" as a proper noun, as it does "T3 Code".
+seam: One entry in the rule's PROPER_NOUNS list.
+home: oxlint-plugin-t3code/rules/no-untranslated-copy.ts
+decision: D25
+issue: 1180
+drop_when: never
+paths:
+  - oxlint-plugin-t3code/rules/no-untranslated-copy.ts

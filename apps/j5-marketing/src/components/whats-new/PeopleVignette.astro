@@ -1,0 +1,453 @@
+---
+import Icon from "./Icon.astro";
+import PersonCard from "./PersonCard.astro";
+import { PEOPLE, type PersonKey } from "./people";
+
+/**
+ * Settings › People on a server joined to a J5 Connect (sharing/PeoplePage.tsx and
+ * IdentitySections.tsx). Each avatar opens the person's card. A person who holds no level gets
+ * one from the ⋯ menu, and a suspended person's account has lapsed. Only Leo's row carries the
+ * menu, so nothing that looks clickable is dead.
+ */
+interface Person {
+  key: PersonKey;
+  summary: string;
+  rank: number;
+  badges?: ReadonlyArray<"you" | "first owner">;
+  suspended?: boolean;
+  menu?: boolean;
+}
+
+const people: ReadonlyArray<Person> = [
+  { key: "dana", summary: "Owner on whole server", rank: 0, badges: ["you", "first owner"] },
+  { key: "marcus", summary: "Owner on whole server", rank: 1 },
+  { key: "ines", summary: "Collaborator on whole server", rank: 2, suspended: true },
+  { key: "priya", summary: "Collaborator on invoice-app", rank: 2 },
+  { key: "sam", summary: "Viewer on whole server", rank: 3 },
+  { key: "leo", summary: "Nothing shared yet", rank: 4, menu: true },
+];
+
+const levels = ["Viewer", "Collaborator"] as const;
+---
+
+<div class="app app--window piece ppl" data-piece="people" data-vignette>
+  <p class="ppl__crumbs"><span class="t-muted">Settings</span><i>/</i>People</p>
+  <div class="ppl__page">
+    <div class="ppl__head">
+      <p class="ppl__title">People <span class="ppl__count" data-ppl-count>6 people</span></p>
+      <button type="button" class="btn-a btn-a--primary btn-a--xs" data-ppl-share><Icon name="user-plus" class="ico-3" />Share…</button>
+    </div>
+    <div class="settings-a ppl__group">
+      <div class="ppl__search">
+        <label class="ppl__field">
+          <Icon name="search" class="ico-35" />
+          <input type="search" placeholder="Search people" aria-label="Search people" autocomplete="off" spellcheck="false" data-ppl-search />
+        </label>
+        <button type="button" class="btn-a btn-a--ghost btn-a--xs" data-ppl-clear hidden>Clear</button>
+      </div>
+      <p class="ppl__empty" data-ppl-empty hidden>No people match your search.</p>
+      <ul class="ppl__rows" data-ppl-rows>
+        {
+          people.map((person) => (
+            <li class="ppl__row" data-ppl-person={person.key} data-rank={person.rank} data-name={PEOPLE[person.key].name}>
+              <PersonCard person={person.key} size="md" faded={person.suspended} hot={person.key === "priya"} />
+              <div class="ppl__who">
+                <p class="ppl__name">
+                  <span class="ppl__name-text" data-ppl-name>{PEOPLE[person.key].name}</span>
+                  {person.suspended ? <span class="badge-a ppl__badge ppl__badge--suspended">suspended</span> : null}
+                  {(person.badges ?? []).map((badge) => <span class="badge-a badge-a--outline ppl__badge">{badge}</span>)}
+                </p>
+                <p class="ppl__summary">
+                  <span data-ppl-summary>{person.summary}</span>
+                  {person.suspended ? <span class="ppl__lapsed"> · not confirmed since November 27</span> : null}
+                  <span data-ppl-signin hidden> · no sign-in yet</span>
+                </p>
+              </div>
+              {person.menu ? (
+                <div class="ppl__menuwrap">
+                  <button type="button" class="btn-a btn-a--ghost-muted btn-a--icon-xs" aria-haspopup="menu" aria-expanded="false" aria-label={`More actions for ${PEOPLE[person.key].name}`} data-ppl-menu-button data-hot>
+                    <Icon name="ellipsis" class="ico-35" />
+                  </button>
+                  <div class="popup-a ppl__menu" role="menu" hidden data-ppl-menu>
+                    <button type="button" role="menuitem" class="option-a" data-ppl-rename hidden>Rename…</button>
+                    <hr data-ppl-rename hidden />
+                    {levels.map((level, index) => (
+                      <>
+                        {index > 0 ? <hr /> : null}
+                        <div class="ppl__sub">
+                          <button type="button" role="menuitem" class="option-a" aria-haspopup="menu" aria-expanded="false" data-ppl-submenu={level}>
+                            Make {level} on project<Icon name="chevron-right" class="ico-35 ppl__subchev" />
+                          </button>
+                          <div class="popup-a ppl__submenu" role="menu" hidden data-ppl-projects={level}>
+                            {["invoice-app", "billing-api"].map((project) => (
+                              <button type="button" role="menuitem" class="option-a" data-ppl-make={level} data-ppl-scope={project}>
+                                <span class="ppl__favicon" aria-hidden="true">{project === "invoice-app" ? "IA" : "BA"}</span>{project}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <button type="button" role="menuitem" class="option-a" data-ppl-make={level} data-ppl-scope="server">Make {level} on whole server…</button>
+                      </>
+                    ))}
+                    <hr />
+                    <button type="button" role="menuitem" class="option-a" data-ppl-make="Owner" data-ppl-scope="server">Make Owner on whole server…</button>
+                    <hr data-ppl-unsign />
+                    <button type="button" role="menuitem" class="option-a" data-ppl-unsign>Remove sign-in…</button>
+                    <hr />
+                    <button type="button" role="menuitem" class="option-a ppl__danger" data-ppl-remove>Remove…</button>
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+
+  <div class="ppl__scrim" data-ppl-dialog hidden>
+    <div class="ppl__dialog" role="alertdialog" aria-modal="true" aria-labelledby="wn-ppl-dialog-title">
+      <div class="ppl__dialog-head">
+        <p class="ppl__dialog-title" id="wn-ppl-dialog-title" data-ppl-dialog-title></p>
+        <div class="ppl__dialog-desc" data-ppl-dialog-desc></div>
+        <div class="ppl__warn" data-ppl-dialog-warn hidden>
+          <p><b data-ppl-warn-lead></b> <span data-ppl-warn-rest></span></p>
+        </div>
+        <input class="ppl__input" type="text" aria-label="Name" autocomplete="off" spellcheck="false" data-ppl-rename-input hidden />
+      </div>
+      <div class="ppl__dialog-foot">
+        <button type="button" class="btn-a btn-a--outline" data-ppl-cancel>Cancel</button>
+        <button type="button" class="btn-a btn-a--primary" data-ppl-confirm></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .ppl__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--a-border);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .ppl__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .ppl__page {
+    padding: 28px 32px 32px;
+  }
+
+  .ppl__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    min-height: 28px;
+    padding: 0 16px;
+    margin-bottom: 10px;
+  }
+
+  .ppl__title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .ppl__count {
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--a-muted-fg);
+  }
+
+  .ppl__search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .ppl__field {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--a-input);
+    border-radius: 8px;
+    background: var(--a-control);
+    color: var(--a-muted-fg);
+  }
+
+  .ppl__field:focus-within {
+    outline: 2px solid var(--a-primary);
+    outline-offset: -1px;
+  }
+
+  .ppl__field input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    background: none;
+    font: 400 14px var(--a-font);
+    color: var(--a-fg);
+    outline: none;
+  }
+
+  .ppl__empty {
+    padding: 12px 16px;
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 50%, transparent);
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .ppl__rows {
+    list-style: none;
+  }
+
+  .ppl__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 16px;
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 50%, transparent);
+  }
+
+  .ppl__who {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ppl__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    min-width: 0;
+    min-height: 20px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .ppl__name-text {
+    min-width: 0;
+  }
+
+  .app .ppl__badge {
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+
+  .app .ppl__badge--suspended {
+    background: var(--a-destructive);
+    color: #fff;
+  }
+
+  .ppl__summary {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--a-muted-fg) 80%, transparent);
+  }
+
+  .ppl__lapsed {
+    color: var(--a-destructive-text);
+  }
+
+
+  .ppl__favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
+    border-radius: 3px;
+    background: var(--a-favicon-bg);
+    font-size: 7px;
+    font-weight: 700;
+    vertical-align: -2px;
+    color: var(--a-favicon-fg);
+  }
+
+  .ppl__menuwrap {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 28px;
+  }
+
+  /* Menus are sized by the window, so they and their submenus stay inside it at any width. */
+  .ppl {
+    container-type: inline-size;
+  }
+
+  .ppl__menu,
+  .ppl__submenu {
+    position: absolute;
+    z-index: 6;
+    width: max-content;
+    min-width: min(220px, 100cqi - 48px);
+    max-width: calc(100cqi - 48px);
+  }
+
+  /* Leo's row is the last, so the menu opens upward and stays inside the window. */
+  .ppl__menu {
+    bottom: calc(100% + 4px);
+    right: 0;
+  }
+
+  .ppl__submenu {
+    bottom: -5px;
+    right: calc(100% + 6px);
+    min-width: 160px;
+  }
+
+  .ppl__sub {
+    position: relative;
+  }
+
+  .ppl__menu hr {
+    margin: 4px 8px;
+    border: 0;
+    border-top: 1px solid var(--a-border);
+  }
+
+  .ppl__menu :global(.ppl__subchev) {
+    margin-left: auto;
+    color: var(--a-muted-fg);
+  }
+
+  .app .ppl__danger {
+    color: var(--a-destructive-text);
+  }
+
+  .ppl__scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    place-items: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--a-bg) 60%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  .ppl__scrim[hidden] {
+    display: none;
+  }
+
+  .ppl__dialog {
+    width: min(100%, 512px);
+    min-width: 0;
+    justify-self: center;
+    border: 1px solid color-mix(in srgb, var(--a-fg) 10%, transparent);
+    border-radius: 16px;
+    background: var(--a-bg);
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+  }
+
+  .ppl__dialog-head {
+    display: grid;
+    gap: 8px;
+    padding: 24px;
+  }
+
+  .ppl__dialog-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.375;
+  }
+
+  .ppl__dialog-desc {
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  .ppl__warn {
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--a-warning) 32%, transparent);
+    border-radius: 10px;
+    background: var(--a-warning-surface);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--a-warning-fg);
+  }
+
+  .ppl__warn b {
+    font-weight: 600;
+  }
+
+  .ppl__input {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--a-input);
+    border-radius: 8px;
+    background: var(--a-control);
+    font: 400 14px var(--a-font);
+    color: var(--a-fg);
+  }
+
+  .ppl__dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 24px;
+    border-top: 1px solid var(--a-border);
+    border-radius: 0 0 15px 15px;
+    background: color-mix(in srgb, var(--a-muted) 72%, transparent);
+  }
+
+  .app .ppl__destructive {
+    border-color: var(--a-destructive);
+    background: var(--a-destructive);
+  }
+
+  @media (max-width: 640px) {
+    .ppl__page {
+      padding: 20px 12px 24px;
+    }
+
+    .ppl__row {
+      align-items: flex-start;
+      padding: 12px;
+    }
+
+    .ppl__head {
+      padding: 0 12px;
+    }
+
+    .ppl__submenu {
+      bottom: calc(100% + 4px);
+      right: 0;
+    }
+
+    /* AlertDialogFooter below sm: stacked, full-width, the action on top. */
+    .ppl__dialog-foot {
+      flex-direction: column-reverse;
+    }
+
+    .ppl__dialog-foot > :global(.btn-a) {
+      width: 100%;
+    }
+  }
+</style>

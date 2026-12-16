@@ -77,7 +77,8 @@ import Migration0073 from "./migrations/073_PersonaEscalationsElsewhere.ts";
 import Migration0075 from "./migrations/075_IdentityLeft.ts";
 import Migration0076 from "./migrations/076_PersonNamesFromAccounts.ts";
 import Migration0077 from "./migrations/077_IdentityLeftSessions.ts";
-import Migration0078 from "./migrations/078_PlaybookRunSnapshots.ts";
+import Migration0078 from "./migrations/078_PersonNamesHeld.ts";
+import Migration0079 from "./migrations/079_PlaybookRunSnapshots.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
 
@@ -164,7 +165,8 @@ export const migrationEntries = [
   [75, "IdentityLeft", Migration0075],
   [76, "PersonNamesFromAccounts", Migration0076],
   [77, "IdentityLeftSessions", Migration0077],
-  [78, "PlaybookRunSnapshots", Migration0078],
+  [78, "PersonNamesHeld", Migration0078],
+  [79, "PlaybookRunSnapshots", Migration0079],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

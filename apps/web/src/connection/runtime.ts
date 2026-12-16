@@ -5,7 +5,7 @@ import {
   ThreadHistoryController,
 } from "@t3tools/client-runtime/state/threads";
 import { PullRequestDiffLoader } from "@t3tools/client-runtime/state/pull-requests";
-import * as J5SessionRenewal from "@t3tools/client-runtime/j5/session-renewal";
+import * as J5SessionRenewal from "@t3tools/client-runtime/j5/sessionRenewal";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";

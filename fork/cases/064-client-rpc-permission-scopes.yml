@@ -1,0 +1,9 @@
+what: A person's J5 actions and reads are WebSocket RPCs, held to upstream's client permission guard and the server's per-method scope check.
+seam: One spread of J5_CLIENT_GUARDED_RPC_SCOPES at the end of CLIENT_GUARDED_RPC_SCOPES, and one of J5_RPC_SCOPES in RPC_REQUIRED_SCOPES.
+home: packages/contracts/src/j5/clientRpcPermissions.ts
+decision: zone-2
+issue: 506
+drop_when: never
+paths:
+  - packages/contracts/src/clientRpcPermissions.ts
+  - apps/server/src/auth/RpcAuthorization.ts

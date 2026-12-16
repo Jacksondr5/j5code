@@ -1,5 +1,5 @@
 import type { CrewProposalSeat } from "@t3tools/contracts/j5";
-import { removeSeat } from "@t3tools/client-runtime/j5/crew-proposals";
+import { removeSeat } from "@t3tools/client-runtime/j5/crewProposals";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { applyCrewSeatDraft, crewSeatDraft, type CrewSeatDraft } from "./crewSeatRuntime";

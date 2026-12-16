@@ -1,0 +1,13 @@
+what: Mobile's shared conversations show who wrote each message, queued run and search hit, and who answered each prompt.
+seam: ThreadRouteScreen and the queue sheet read through J5's shared-conversation hooks; the work log mounts PromptAnsweredBy; search labels hits with threadSearchMatchLabel.
+home: apps/mobile/src/j5/sharing/sharedConversation.tsx
+decision: D33
+issue: 832
+drop_when: never
+paths:
+  - apps/mobile/src/features/threads/ThreadRouteScreen.tsx
+  - apps/mobile/src/features/threads/ThreadQueueControl.tsx
+  - apps/mobile/src/features/threads/thread-search-match.tsx
+  - apps/mobile/src/features/threads/thread-work-log.tsx
+  - apps/mobile/src/features/threads/work-log-layout.tsx
+  - apps/mobile/src/lib/filePreview.test.ts

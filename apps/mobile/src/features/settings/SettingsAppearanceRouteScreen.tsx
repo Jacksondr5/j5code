@@ -10,6 +10,7 @@ import { TerminalAppearanceSection } from "./appearance/sections/TerminalAppeara
 import { TextAppearanceSection } from "./appearance/sections/TextAppearanceSection";
 import { ThemeAppearanceSection } from "./appearance/sections/ThemeAppearanceSection";
 import { ToolCallsAppearanceSection } from "./appearance/sections/ToolCallsAppearanceSection";
+import { McpAppsAppearanceSection } from "../../j5/mcpApps/McpAppsAppearanceSection";
 
 export function SettingsAppearanceRouteScreen() {
   const gt = useGT();
@@ -32,6 +33,7 @@ export function SettingsAppearanceRouteScreen() {
         <TerminalAppearanceSection />
         <CodeAppearanceSection />
         <ToolCallsAppearanceSection />
+        <McpAppsAppearanceSection />
       </ScrollView>
     </SettingsScreen>
   );

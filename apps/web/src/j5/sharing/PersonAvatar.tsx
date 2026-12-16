@@ -1,4 +1,4 @@
-import { presentPersonAvatar } from "@t3tools/client-runtime/j5/person-avatar";
+import { presentPersonAvatar } from "@t3tools/client-runtime/j5/personAvatar";
 
 import { PROJECT_ICON_COLORS } from "../../projectIconColors";
 

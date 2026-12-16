@@ -202,7 +202,17 @@ export const guestProjectIconRouteLayer = HttpRouter.add(
           .slice(`${ASSET_ROUTE_PREFIX}/`.length)
           .split("/");
         const asset = yield* resolveAsset(upstreamToken ?? "", upstreamPath.join("/"));
-        if (!asset || asset.kind !== "file") return notFound;
+        if (asset?.kind === "bytes") {
+          // An `.icns` favicon's embedded PNG, answered as upstream's asset route answers it.
+          return HttpServerResponse.uint8Array(asset.bytes, {
+            contentType: asset.mimeType,
+            headers: {
+              "cache-control": "private, max-age=3600",
+              "x-content-type-options": "nosniff",
+            },
+          });
+        }
+        if (asset?.kind !== "file") return notFound;
         return yield* assetFileResponse(asset);
       }),
     ).pipe(

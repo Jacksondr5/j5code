@@ -216,8 +216,8 @@ export type SummaryPart =
   | { readonly kind: "threads"; readonly level: PersonLevel; readonly count: number };
 
 /**
- * What a person holds, highest first, for the line under their name: "Owner · whole server",
- * "Collaborator · [icon] Live test repo · Viewer · 1 thread". Threads at one level are counted.
+ * What a person holds, highest first, for the line under their name: "Owner on whole server",
+ * "Collaborator on Live test repo · Viewer on 1 thread". Threads at one level are counted.
  */
 export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyArray<SummaryPart> {
   const parts: SummaryPart[] = [];
@@ -235,12 +235,21 @@ export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyAr
   return parts;
 }
 
-export const devicesLabel = (devices: number, resolve: MessageResolver = m) =>
-  devices === 0
-    ? resolve(msg("no devices"))
-    : resolve(
-        msg("{devices, plural, one {{devices} device} other {{devices} devices}}", { devices }),
-      );
+/**
+ * Whether a People row's Access adds to its summary: a level control or Leave, more than one
+ * place, or which thread, since the summary only counts threads. The first owner's one fixed
+ * level only repeats it.
+ */
+export function showsAccess(
+  person: Pick<PeopleEntry, "levels" | "firstOwner" | "you">,
+  canManage: boolean,
+): boolean {
+  return (
+    person.levels.length > 1 ||
+    person.levels.some((held) => held.scope.kind === "thread") ||
+    (person.levels.length > 0 && !person.firstOwner && (canManage || person.you))
+  );
+}
 
 export const threadsLabel = (threads: number, resolve: MessageResolver = m) =>
   resolve(msg("{threads, plural, one {{threads} thread} other {{threads} threads}}", { threads }));

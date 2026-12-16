@@ -1,0 +1,633 @@
+---
+import Icon from "./Icon.astro";
+import Pick from "./Pick.astro";
+import { highlightJson } from "./worklog";
+
+/**
+ * Settings › Chat › Activity › MCP apps beside a thread with two app cards, measured from
+ * j5/mcpApps/McpAppDisplaySetting.tsx and J5McpAppRow.tsx over upstream's McpAppFrame.tsx.
+ * lib/whatsNew0055.ts switches the thread live.
+ */
+interface Ticket {
+  id: string;
+  title: string;
+  owner: string;
+  initials: string;
+  tone: string;
+  project: string;
+}
+
+// The app an invented MCP server draws: a ticket stub with its own look, inside J5's frame.
+const tickets: ReadonlyArray<Ticket> = [
+  { id: "ACME-214", title: "Fix the date picker on Safari", owner: "Rosa Lindqvist", initials: "RL", tone: "#7c3aed", project: "Acme Web" },
+  { id: "ACME-215", title: "Add a CSV export to reports", owner: "Tomás Reyes", initials: "TR", tone: "#0369a1", project: "Acme Web" },
+];
+---
+
+<div class="mcp" data-piece="mcp-apps">
+  <div class="app app--window piece mcp__settings" data-vignette>
+    <p class="mcp__crumbs"><span class="t-muted">Settings</span><i>/</i>Chat</p>
+    <div class="mcp__page">
+      <p class="settings-a__heading">Activity</p>
+      <div class="settings-a">
+        <div class="settings-a__row">
+          <div>
+            <p class="mcp__title">
+              <span class="settings-a__title">MCP apps</span>
+              <button type="button" class="mcp__reset" aria-label="Reset MCP apps to default" data-mcp-reset hidden>
+                <Icon name="undo-2" class="ico-3" />
+              </button>
+            </p>
+            <p class="settings-a__desc">
+              How apps from MCP tools show in chat. Collapsed shows one line that opens the app. Off shows only the tool
+              call. Saved only on this device.
+            </p>
+          </div>
+          <Pick
+            name="mcp-display"
+            label="MCP apps"
+            value="inline"
+            hot
+            class="mcp__pick"
+            options={[
+              { value: "inline", label: "Inline" },
+              { value: "collapsed", label: "Collapsed" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app app--window piece mcp__window" data-vignette>
+    <div class="mcp__topbar topbar-a">
+      <span class="mcp__project"><span class="mcp__favicon" aria-hidden="true">AW</span>acme-web</span>
+      <i>/</i>
+      <span class="truncate">Summarize two Acme tickets</span>
+    </div>
+    <div class="mcp__thread" data-mcp-thread data-mode="inline">
+      <div class="bubble-a">Look up ACME-214 and ACME-215 in Acme Tickets, and summarize each in one sentence.</div>
+
+      <div class="mcp__work">
+        <button type="button" class="wl-turn" aria-expanded="false" data-wl-toggle="mcp-turn">
+          Worked for 5.3s<Icon name="chevron-right" />
+        </button>
+        <div class="wl-list" id="mcp-turn" hidden>
+          <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="Used Acme Tickets integration and used 1 tool" data-wl-toggle="mcp-group">
+            <span class="wl-line">
+              <span class="wl-icon"><Icon name="wrench" /></span>
+              <span class="wl-label">Used Acme Tickets integration and used 1 tool</span>
+              <span class="wl-time wl-time--group">2:22 PM</span>
+            </span>
+          </div>
+          <div class="wl-group" id="mcp-group" hidden>
+            <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="ToolSearch" data-wl-toggle="mcp-search">
+              <span class="wl-line">
+                <span class="wl-icon"><Icon name="wrench" /></span>
+                <span class="wl-label">ToolSearch</span>
+                <span class="wl-chev"><Icon name="chevron-right" /></span>
+                <span class="wl-time">2:22 PM</span>
+              </span>
+            </div>
+            <div class="wl-details" id="mcp-search" hidden>
+              <div class="wl-input"><p><span>query </span>acme tickets</p></div>
+              <pre class="wl-output" set:html={highlightJson({ tools: ["getTicket", "listTickets"] })} />
+            </div>
+            {
+              tickets.map((ticket) => (
+                <>
+                  <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="GetTicket" data-wl-toggle={`mcp-${ticket.id}`}>
+                    <span class="wl-line">
+                      <span class="wl-icon"><Icon name="wrench" /></span>
+                      <span class="wl-label">GetTicket</span>
+                      <span class="wl-chev"><Icon name="chevron-right" /></span>
+                      <span class="wl-time">2:22 PM</span>
+                    </span>
+                  </div>
+                  <div class="wl-details" id={`mcp-${ticket.id}`} hidden>
+                    <div class="wl-input"><p><span>id </span>{ticket.id}</p></div>
+                    <pre class="wl-output" set:html={highlightJson({ id: ticket.id, title: ticket.title, status: "In progress", owner: ticket.owner })} />
+                  </div>
+                </>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      {
+        tickets.map((ticket, index) => (
+          <div class="mcp__app" data-mcp-app>
+            <div class="mcp__line">
+              <button type="button" class="mcp__toggle" aria-expanded="false" data-mcp-line data-hot={index === 0 ? "" : undefined}>
+                <Icon name="app-window" class="ico-35" />
+                <span class="truncate">Acme Tickets app</span>
+                <span class="truncate mcp__tool">getTicket</span>
+                <Icon name="chevron-down" class="ico-35 mcp__chev" />
+              </button>
+            </div>
+            <div class="mcp__frame">
+              <div class="tk" role="img" aria-label={`Acme Tickets app: ${ticket.id}, ${ticket.title}, in progress, assigned to ${ticket.owner}`}>
+                <div class="tk__stub">
+                  <p class="tk__brand">Acme Tickets</p>
+                  <p class="tk__key">{ticket.id}</p>
+                </div>
+                <div class="tk__body">
+                  <p class="tk__title">{ticket.title}</p>
+                  <p class="tk__status"><span class="tk__dot"></span>In progress</p>
+                  <dl class="tk__facts">
+                    <div>
+                      <dt>Assignee</dt>
+                      <dd><span class="tk__avatar" style={`--tk-tone: ${ticket.tone}`}>{ticket.initials}</span><span class="tk__value">{ticket.owner}</span></dd>
+                    </div>
+                    <div>
+                      <dt>Project</dt>
+                      <dd><span class="tk__value">{ticket.project}</span></dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))
+      }
+
+      <ul class="mcp__reply reply-a">
+        <li><b>ACME-214:</b> "Fix the date picker on Safari" is in progress, owned by Rosa Lindqvist.</li>
+        <li><b>ACME-215:</b> "Add a CSV export to reports" is in progress, owned by Tomás Reyes.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<style>
+  .mcp {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: stretch;
+    gap: 28px;
+  }
+
+  /* SettingsRow lays out by its own width: under 32rem it stacks the control under the text. */
+  .mcp__settings {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 560px) {
+    .mcp__settings :global(.settings-a__row) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .mcp__settings :global(.pick) {
+      justify-self: start;
+    }
+  }
+
+  /* SelectTrigger "w-full sm:w-40": full width only on a narrow screen, 160px from 640px up. */
+  @media (max-width: 639px) {
+    .mcp__settings :global(.pick),
+    .mcp__settings :global(.select-a) {
+      justify-self: stretch;
+      width: 100%;
+    }
+  }
+
+  .mcp__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .mcp__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__page {
+    padding: 16px 20px 28px;
+  }
+
+  .mcp__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 20px;
+  }
+
+  /* SettingResetButton: an undo mark beside the title, only while the value isn't the default. */
+  .mcp__reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--a-muted-fg);
+    cursor: pointer;
+  }
+
+  .mcp__reset:hover {
+    background: var(--a-accent);
+    color: var(--a-fg);
+  }
+
+  .mcp__pick :global(.select-a) {
+    min-width: 160px;
+  }
+
+  .mcp__window {
+    display: flex;
+    flex-direction: column;
+    height: 650px;
+  }
+
+  .mcp__topbar {
+    flex-shrink: 0;
+    gap: 10px;
+    border-bottom: 1px solid var(--a-border);
+  }
+
+  .mcp__topbar i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-weight: 400;
+    white-space: nowrap;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: oklch(94% 0.05 160);
+    font-size: 7px;
+    font-weight: 700;
+    color: oklch(45% 0.12 160);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .mcp__favicon {
+      background: oklch(32% 0.07 160);
+      color: oklch(85% 0.1 160);
+    }
+  }
+
+  .mcp__thread {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  .mcp__work {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* McpAppTimelineRow's px-1 around McpAppFrame, sized as the app asked. */
+  .mcp__frame {
+    container-type: inline-size;
+    padding: 0 4px;
+  }
+
+  /* Acme Tickets, the invented app: a ticket stub torn along a perforation. Its own palette,
+     which follows the host's scheme as an MCP app is told it. */
+  .tk {
+    --tk-card: #fff;
+    --tk-line: #dde2ea;
+    --tk-ink: #121826;
+    --tk-soft: #5f6b7d;
+    --tk-stub: #134e4a;
+    --tk-stub-ink: #e7f7f3;
+    --tk-pill: #fff3d6;
+    --tk-pill-ink: #8a4a0b;
+    --tk-dot: #f0a020;
+    position: relative;
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
+    min-height: 176px;
+    overflow: hidden;
+    border: 1px solid var(--tk-line);
+    border-radius: 12px;
+    background: var(--tk-card);
+    box-shadow:
+      0 1px 2px rgb(16 24 40 / 6%),
+      0 6px 16px -8px rgb(16 24 40 / 14%);
+    font-family: var(--a-font);
+    color: var(--tk-ink);
+  }
+
+  /* The two notches where the stub tears off, cut in the thread's own colour. */
+  .tk::before,
+  .tk::after {
+    content: "";
+    position: absolute;
+    left: 117px;
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--tk-line);
+    border-radius: 50%;
+    background: var(--a-bg);
+  }
+
+  .tk::before {
+    top: -11px;
+  }
+
+  .tk::after {
+    bottom: -11px;
+  }
+
+  .tk__stub {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18px 12px 18px 16px;
+    border-right: 2px dashed color-mix(in srgb, var(--tk-line) 80%, transparent);
+    background: var(--tk-stub);
+    color: var(--tk-stub-ink);
+  }
+
+  .tk__brand {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    opacity: 0.8;
+  }
+
+  .tk__key {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .tk__body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 20px;
+  }
+
+  .tk__title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+
+  .tk__status {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    padding: 2px 9px 2px 8px;
+    border-radius: 999px;
+    background: var(--tk-pill);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
+    color: var(--tk-pill-ink);
+  }
+
+  .tk__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tk-dot);
+  }
+
+  .tk__facts {
+    display: grid;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--tk-line);
+    font-size: 13px;
+  }
+
+  .tk__facts div {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .tk__facts dt {
+    font-size: 12px;
+    color: var(--tk-soft);
+  }
+
+  .tk__facts dd {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .tk__value {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .tk__avatar {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--tk-tone);
+    font-size: 9px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .tk {
+      --tk-card: #161b22;
+      --tk-line: #2b323d;
+      --tk-ink: #e8edf3;
+      --tk-soft: #8d98a8;
+      --tk-stub: #115e59;
+      --tk-stub-ink: #e7f7f3;
+      --tk-pill: rgb(240 160 32 / 16%);
+      --tk-pill-ink: #f8c05a;
+      box-shadow: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .tk {
+      grid-template-columns: 104px minmax(0, 1fr);
+    }
+
+    .tk::before,
+    .tk::after {
+      left: 93px;
+    }
+
+    .tk__stub {
+      padding-inline: 12px 10px;
+    }
+
+    .tk__key {
+      font-size: 15px;
+    }
+
+    .tk__body {
+      padding: 16px 14px;
+    }
+
+    /* The avatar and the project's name say enough on a narrow card. */
+    .tk__facts div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tk__facts dt {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* An opened Collapsed card is narrower still: the stub gives up room so the status fits on one line. */
+  @container (max-width: 240px) {
+    .tk {
+      grid-template-columns: 86px minmax(0, 1fr);
+    }
+
+    .tk::before,
+    .tk::after {
+      left: 75px;
+    }
+
+    .tk__stub {
+      padding-inline: 10px 8px;
+    }
+
+    .tk__key {
+      font-size: 13px;
+    }
+
+    .tk__body {
+      padding-inline: 10px;
+    }
+  }
+
+  /* J5McpAppRow: the grey line that stands for an app while it is collapsed. */
+  .mcp__line {
+    display: none;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 80%;
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mcp__tool {
+    color: color-mix(in srgb, var(--a-muted-fg) 70%, transparent);
+  }
+
+  :global(.mcp__chev) {
+    transition: rotate 0.15s ease;
+  }
+
+  .mcp__toggle[aria-expanded="true"] :global(.mcp__chev) {
+    rotate: 180deg;
+  }
+
+  .mcp__thread[data-mode="collapsed"] .mcp__line {
+    display: block;
+  }
+
+  .mcp__thread[data-mode="collapsed"] .mcp__frame {
+    display: none;
+    margin: 4px 0 0 6px;
+    padding: 0 0 0 12px;
+    border-left: 1px solid var(--a-border);
+  }
+
+  .mcp__thread[data-mode="collapsed"] .mcp__app[data-open] .mcp__frame {
+    display: block;
+  }
+
+  .mcp__thread[data-mode="off"] .mcp__app {
+    display: none;
+  }
+
+  .mcp__reply {
+    display: grid;
+    gap: 4px;
+    padding-left: 22px;
+  }
+
+  .mcp__reply b {
+    font-weight: 600;
+  }
+
+  @media (max-width: 1000px) {
+    .mcp {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mcp__window {
+      height: 560px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .mcp__thread {
+      padding: 14px;
+    }
+
+    .mcp__page {
+      padding: 12px 12px 20px;
+    }
+  }
+</style>

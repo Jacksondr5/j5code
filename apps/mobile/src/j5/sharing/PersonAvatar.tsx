@@ -1,4 +1,4 @@
-import { presentPersonAvatar } from "@t3tools/client-runtime/j5/person-avatar";
+import { presentPersonAvatar } from "@t3tools/client-runtime/j5/personAvatar";
 import type { ProjectIconColor } from "@t3tools/contracts";
 import { View } from "react-native";
 

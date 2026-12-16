@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { MessageId, SCHEDULED_TASK_MESSAGE_ID_PREFIX } from "@t3tools/contracts";
+import { MessageId, ScheduledTaskId } from "@t3tools/contracts";
 import type { MessagesTimelineRow } from "../../components/chat/MessagesTimeline.logic";
 import { deriveTimelineMinimapItems } from "../../components/chat/timelineMinimapItems";
 import type { ChatMessage } from "../../types";
 import { isHumanAuthoredUserMessage } from "./minimapMessages";
 import { J5_A2A_DELIVERY_MESSAGE_PREFIX } from "./ThreadA2ARenderer";
-import { markSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
+import { markSharedNote } from "@t3tools/client-runtime/j5/sharedConversation";
 
 describe("timeline minimap items", () => {
   const message = (overrides: Omit<Partial<ChatMessage>, "id"> & { id: string }): ChatMessage => ({
@@ -55,7 +55,11 @@ describe("timeline minimap items", () => {
     ).toBe(false);
     expect(
       isHumanAuthoredUserMessage(
-        message({ id: `${SCHEDULED_TASK_MESSAGE_ID_PREFIX}fire-1`, createdBy: "user" }),
+        message({
+          id: "fire-1",
+          createdBy: "user",
+          scheduledTaskId: ScheduledTaskId.make("task-1"),
+        }),
       ),
     ).toBe(false);
   });
@@ -67,7 +71,9 @@ describe("timeline minimap items", () => {
       row(message({ id: "a1", role: "assistant", text: "first reply" })),
       row(message({ id: `${J5_A2A_DELIVERY_MESSAGE_PREFIX}peer`, createdBy: "agent" })),
       row(message({ id: "a2", role: "assistant", text: "reply to peer" })),
-      row(message({ id: `${SCHEDULED_TASK_MESSAGE_ID_PREFIX}f1`, createdBy: "user" })),
+      row(
+        message({ id: "f1", createdBy: "user", scheduledTaskId: ScheduledTaskId.make("task-1") }),
+      ),
       row(message({ id: "a3", role: "assistant", text: "reply to schedule" })),
       row(message({ id: "u2", text: "second ask" })),
       row(message({ id: "a4", role: "assistant", text: "second reply" })),

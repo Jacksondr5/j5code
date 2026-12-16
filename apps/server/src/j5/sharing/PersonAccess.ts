@@ -2,12 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { AuthSessionId, ProjectId, ThreadId } from "@t3tools/contracts";
-import {
-  type PersonLevel,
-  type PersonScope,
-  highestLevel,
-  levelReaches,
-} from "@t3tools/contracts/j5";
+import { PersonLevel, type PersonScope, highestLevel, levelReaches } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,6 +17,7 @@ import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { isHumanParticipantId, ParticipantId } from "../a2a/contracts.ts";
 import { getLocalOperatorHumanPersonId } from "../a2a/HumanPersonRegistry.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
+import { recordHeldName } from "./heldNames.ts";
 
 /**
  * People, their levels at scopes, and their devices (upstream auth sessions). A server level
@@ -39,7 +35,9 @@ const isServiceSubject = (subject: string) =>
   subject.startsWith("peer:") ||
   subject.startsWith("machine:") ||
   subject === "mcp-client" ||
-  subject === "cli-issued-session";
+  subject === "cli-issued-session" ||
+  // Upstream's CLI changing state through a running server (`cli/runningServer.ts`).
+  subject === "cli";
 
 /**
  * Sessions that are the first owner's by how they were issued (AC2): the startup link, the
@@ -169,15 +167,6 @@ export class OwnerOutsideServerError extends Schema.TaggedError<OwnerOutsideServ
   }
 }
 
-/**
- * A name folded for comparing, so that near-copies are one name: compatibility-normalised,
- * lower-cased, trimmed, with runs of whitespace made one space. "jackson", " Jackson ", "JACKSON"
- * and fullwidth letters fold alike; look-alike letters across scripts do not. The name itself is
- * stored and shown as typed.
- */
-export const personNameKey = (name: string) =>
-  name.normalize("NFKC").toLowerCase().normalize("NFKC").trim().replace(/\s+/gu, " ");
-
 export const scopeColumns = (scope: PersonScope) =>
   scope.kind === "server"
     ? { kind: "server" as const, id: "" }
@@ -228,11 +217,23 @@ export interface PersonAccessShape {
   readonly threadProject: (
     threadId: ThreadId,
   ) => Effect.Effect<ProjectId | null, PersonAccessStorageError>;
-  /** Whether a project belongs in a person's sidebar: they reach it or a thread in it. */
+  /**
+   * Whether a project belongs in a person's sidebar: they reach it or a thread in it. With
+   * `minimum`, whether they hold that level or higher on it or on a thread in it.
+   */
   readonly projectInFeed: (
     personId: ParticipantId,
     projectId: ProjectId,
+    minimum?: PersonLevel,
   ) => Effect.Effect<boolean, PersonAccessStorageError>;
+  /**
+   * The highest level a person holds over a thread that is not deleted and works in the worktree
+   * at exactly this path; `null` when they reach no such thread.
+   */
+  readonly worktreePathLevel: (
+    personId: ParticipantId,
+    worktreePath: string,
+  ) => Effect.Effect<PersonLevel | null, PersonAccessStorageError>;
   /**
    * The highest level a person holds over a thread that carries an attachment or a tool's image:
    * an attachment by the messages that carry its id, a tool's image by its turn item.
@@ -626,12 +627,14 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
     const projectInFeed: PersonAccessShape["projectInFeed"] = Effect.fn(
       "j5.sharing.personAccess.projectInFeed",
     )(
-      function* (personId, projectId) {
+      function* (personId, projectId, minimum: PersonLevel = "viewer") {
+        const levels = PersonLevel.literals.filter((level) => levelReaches(level, minimum));
         // The cheap answers first: the server, the project, or a thread that lives in it.
         const direct = yield* sql<{ readonly found: number }>`
           SELECT 1 AS found
           FROM j5_a2a_person_level AS held
           WHERE held.person_id = ${personId}
+            AND held.level IN ${sql.in(levels)}
             AND (
               held.scope_kind = 'server'
               OR (held.scope_kind = 'project' AND held.scope_id = ${projectId})
@@ -652,9 +655,8 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           WHERE project_id = ${projectId} AND deleted_at IS NULL
         `;
         for (const thread of threads) {
-          if ((yield* coveringThread(thread.thread_id as ThreadId, personId)).length > 0) {
-            return true;
-          }
+          const held = yield* coveringThread(thread.thread_id as ThreadId, personId);
+          if (held.some((row) => levelReaches(row.level, minimum))) return true;
         }
         return false;
       },
@@ -744,6 +746,25 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           return highestLevel(rows.map((row) => row.level));
         },
         Effect.mapError(storage("read a person's level on a project")),
+      ),
+
+      worktreePathLevel: Effect.fn("j5.sharing.personAccess.worktreePathLevel")(
+        function* (personId, worktreePath) {
+          // The first comparison is upstream's indexed key, which folds case; the second is exact.
+          const holders = yield* sql<{ readonly thread_id: string }>`
+            SELECT thread_id FROM orchestration_v2_projection_threads
+            WHERE deleted_at IS NULL
+              AND CASE WHEN json_valid(payload_json)
+                THEN lower(rtrim(replace(trim(json_extract(payload_json, '$.worktreePath')), '\\', '/'), '/'))
+              END = lower(rtrim(replace(trim(${worktreePath}), '\\', '/'), '/'))
+              AND json_extract(payload_json, '$.worktreePath') = ${worktreePath}
+          `;
+          const held = yield* Effect.forEach(holders, (holder) =>
+            coveringThread(holder.thread_id as ThreadId, personId),
+          );
+          return highestLevel(held.flat().map((row) => row.level));
+        },
+        Effect.mapError(storage("read a person's level on a worktree")),
       ),
 
       scheduledTaskHome: Effect.fn("PersonAccess.scheduledTaskHome")(function (taskId) {
@@ -952,11 +973,13 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
         function* (input) {
           const personId = ParticipantId.make(`human:${NodeCrypto.randomUUID()}`);
           const createdAt = DateTime.formatIso(yield* DateTime.now);
-          yield* sql`
-            INSERT INTO j5_a2a_human_person (
-              person_id, is_local_operator, created_at, display_name
-            ) VALUES (${personId}, 0, ${createdAt}, ${input.displayName})
-          `;
+          yield* sql.withTransaction(
+            sql`
+                INSERT INTO j5_a2a_human_person (
+                  person_id, is_local_operator, created_at, display_name
+                ) VALUES (${personId}, 0, ${createdAt}, ${input.displayName})
+              `.pipe(Effect.andThen(recordHeldName(sql, personId, input.displayName))),
+          );
           // A person with no level yet reaches nothing, so only the People page is told.
           yield* readChanges.notify("sharing");
           return { personId, displayName: input.displayName, firstOwner: false };
@@ -966,11 +989,19 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
 
       setName: Effect.fn("j5.sharing.personAccess.setName")(
         function* (input) {
-          const rows = yield* sql`
-            UPDATE j5_a2a_human_person SET display_name = ${input.displayName}
-            WHERE person_id = ${input.personId} AND removed_at IS NULL
-            RETURNING person_id
-          `;
+          const rows = yield* sql.withTransaction(
+            sql`
+              UPDATE j5_a2a_human_person SET display_name = ${input.displayName}
+              WHERE person_id = ${input.personId} AND removed_at IS NULL
+              RETURNING person_id
+            `.pipe(
+              Effect.tap((renamed) =>
+                renamed.length === 0
+                  ? Effect.void
+                  : recordHeldName(sql, input.personId, input.displayName),
+              ),
+            ),
+          );
           if (rows.length === 0)
             return yield* new PersonNotFoundError({ personId: input.personId });
           yield* announce(input.personId);

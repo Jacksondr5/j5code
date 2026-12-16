@@ -1,0 +1,11 @@
+what: Web and desktop have a device-local volume for notification sounds.
+seam: threadNotifications routes each sound through connectNotificationSound; SettingsPanels mounts the slider and settingsSearch spreads its search entry.
+home: apps/web/src/j5/notifications/
+decision: D44
+issue: 801
+drop_when: never
+paths:
+  - apps/web/src/threadNotifications.ts
+  - apps/web/src/threadNotifications.test.ts
+  - apps/web/src/components/settings/SettingsPanels.tsx
+  - apps/web/src/components/settings/settingsSearch.ts

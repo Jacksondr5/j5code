@@ -262,9 +262,14 @@ export class DesktopSnapShotSetupError extends Schema.TaggedError<DesktopSnapSho
     if (this.action === "preview-config" || this.action === "apply-config") {
       if (this.reason === "unsupported-session")
         return "Config setup requires a Niri or Hyprland session.";
-      return this.action === "preview-config"
-        ? "Couldn't prepare your capture shortcut changes."
-        : "Couldn't save your capture shortcut.";
+      const summary =
+        this.action === "preview-config"
+          ? "Couldn't prepare your capture shortcut changes."
+          : "Couldn't save your capture shortcut.";
+      // Only the message crosses IPC, and the config steps throw the reason the user needs.
+      return this.cause instanceof Error && this.cause.message
+        ? `${summary} ${this.cause.message}`
+        : summary;
     }
     const kde = this.action === "install-kde-helper" || this.action === "remove-kde-helper";
     const hyprland =
@@ -949,7 +954,7 @@ export const make = Effect.gen(function* () {
       const capturedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
       if (snapshot.linuxActivationFailure) {
         yield* Effect.logWarning(
-          "The compositor could not activate J5 Code after the snapshot",
+          "The compositor could not activate T3 Code after the snapshot",
           snapshot.linuxActivationFailure.cause,
         );
       }
@@ -1067,7 +1072,7 @@ export const make = Effect.gen(function* () {
     if (mode === "portal" && niriSocketPath()) {
       return {
         available: false,
-        message: "Configure the capture shortcut in your Niri config, not in J5 Code.",
+        message: "Configure the capture shortcut in your Niri config, not in T3 Code.",
       };
     }
     if (mode === "portal" && isHyprlandCaptureSession()) {
@@ -1221,7 +1226,7 @@ export const make = Effect.gen(function* () {
           const { startNiriCaptureShortcut } = await import("./NiriCaptureShortcut.ts");
           return startNiriCaptureShortcut(linuxAppId, onCurrentShortcut, () => {
             void runPromise(
-              setShortcutFailure("The Niri capture endpoint disconnected. Restart J5 Code."),
+              setShortcutFailure("The Niri capture endpoint disconnected. Restart T3 Code."),
             ).catch(() => undefined);
           });
         },
@@ -1245,7 +1250,7 @@ export const make = Effect.gen(function* () {
         shortcutActionRegistered: registered,
         shortcutMessage: registered
           ? "Set up the shortcut to add it to your Niri config."
-          : "Could not start the Niri capture endpoint. Another J5 Code instance may be using it.",
+          : "Could not start the Niri capture endpoint. Another T3 Code instance may be using it.",
         message: null,
       });
       return;

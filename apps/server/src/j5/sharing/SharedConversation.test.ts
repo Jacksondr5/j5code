@@ -310,6 +310,97 @@ it.effect(
         yield* say(owner, message(threadId, "From the account.")),
         "Renamed: Priya K (collaborator) is now Priya Kapoor (collaborator).",
       );
+
+      // Two account names the label shows alike are told by the names as stored.
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo Ops" });
+      yield* say(owner, message(threadId, "Mo."));
+      // Someone elsewhere comes to hold the name too, so both sides carry the id.
+      yield* personWith("mo ops", []);
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo <Ops>" });
+      assert.include(
+        yield* say(owner, message(threadId, "Mo again.")),
+        `Renamed: Mo Ops (collaborator) (${priya}), whose name was "Mo Ops", is now named "Mo \\u003cOps\\u003e".`,
+      );
+
+      // A new level and a look-alike name at once: both are told.
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo [Ops]" });
+      yield* access.setLevel({ personId: priya, scope: { kind: "server" }, level: "owner" });
+      const both = yield* say(owner, message(threadId, "Promoted."));
+      assert.include(both, `Mo Ops (collaborator) (${priya}) is now an owner.`);
+      assert.include(
+        both,
+        `Renamed: Mo Ops (owner) (${priya}), whose name was "Mo \\u003cOps\\u003e", is now named "Mo [Ops]".`,
+      );
+
+      // A new email domain reads the same to the agent, so nothing is told.
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "mo@old.example" });
+      yield* say(owner, message(threadId, "Email."));
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "mo@new.example" });
+      assert.isFalse(hasNote(yield* say(owner, message(threadId, "New domain."))));
+    }).pipe(Effect.provide(conversationLayer)),
+);
+
+it.effect(
+  "two people who have shared a name are each told with their id, even once one has left (People and access AC78)",
+  () =>
+    Effect.gen(function* () {
+      const owner = yield* jackson;
+      const access = yield* Access;
+      const threadId = yield* thread("thread:two-alexes");
+      const alex = yield* personWith("Alex Kim", onThread(threadId));
+      assert.isTrue(
+        afterNote(yield* say(alex, message(threadId, "One Alex."))).startsWith(
+          "[Message from Alex Kim (collaborator)]\n\n",
+        ),
+      );
+
+      // The same name as the agent reads it: case and brackets aside.
+      const other = yield* personWith("[alex  KIM]", onThread(threadId));
+      const told = yield* say(alex, message(threadId, "Two now."));
+      assert.include(told, `[Message from Alex Kim (collaborator) (${alex})]\n\nTwo now.`);
+      assert.include(told, `alex KIM (collaborator) (${other}) can now write to this thread.`);
+      // Gaining the id is no rename.
+      assert.notInclude(told, "Renamed");
+      assert.include(
+        yield* say(other, message(threadId, "Hi.")),
+        `[Message from alex KIM (collaborator) (${other})]`,
+      );
+
+      yield* access.removePerson(other);
+      assert.include(
+        yield* say(alex, message(threadId, "A year later.")),
+        `[Message from Alex Kim (collaborator) (${alex})]`,
+      );
+
+      // The agent was told of Sam by name alone; a second Sam arrives elsewhere before the first
+      // leaves, so the departure carries the id.
+      const sam = yield* personWith("Sam", onThread(threadId));
+      const robin = yield* personWith("Robin (collaborator)", onThread(threadId));
+      yield* say(owner, message(threadId, "Sam joins."));
+      // As a note recorded before names were kept: labels alone.
+      yield* (yield* SqlClient.SqlClient)`
+        UPDATE j5_a2a_message_author
+        SET told_json = (
+          SELECT json_group_array(json_remove(value, '$.name')) FROM json_each(told_json)
+        )
+        WHERE told_json IS NOT NULL
+      `;
+      yield* personWith("sam", []);
+      yield* personWith("robin (collaborator)", []);
+      yield* access.removeLevel({ personId: sam, scope: { kind: "thread", threadId } });
+      yield* access.setLevel({ personId: robin, scope: { kind: "server" }, level: "owner" });
+      const left = yield* say(owner, message(threadId, "Sam left."));
+      assert.include(left, `Sam (collaborator) (${sam}) can no longer write to this thread.`);
+      // A level, not a name, changed, though the name holds one and gained the id.
+      assert.include(left, `Robin (collaborator) (collaborator) (${robin}) is now an owner.`);
+      // Alex's label is the same read back from the old note: no rename.
+      assert.notInclude(left, "Renamed");
+      // A name only one person has held stays bare.
+      assert.isTrue(
+        afterNote(yield* say(owner, message(threadId, "Owner."))).startsWith(
+          "[Message from Jackson (owner)]",
+        ),
+      );
     }).pipe(Effect.provide(conversationLayer)),
 );
 
