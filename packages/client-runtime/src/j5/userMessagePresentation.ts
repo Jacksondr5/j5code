@@ -15,6 +15,7 @@ import {
   presentCrewNotice,
 } from "./crewNotices.ts";
 import {
+  crewArchivedNotice,
   handoffNudgeNotice,
   nativeQuestionPrompt,
   parseDeliveryNotice,
@@ -52,6 +53,7 @@ export type J5NoticeKind =
   | "crew-seats"
   | "crew-context"
   | "handoff-nudge"
+  | "crew-archived"
   | "platform";
 export type J5PromptKind = "automation" | "playbook-step" | "native-question";
 
@@ -141,6 +143,9 @@ const SPAWN_BRIEF_MESSAGE_ID_PATTERN = /^message:j5:a2a:mcp:[^:]+:spawn-brief:/;
 
 export const isJ5DeliveryMessage = (message: J5UserMessageInput) =>
   message.role === "user" && String(message.id ?? "").startsWith(J5_A2A_DELIVERY_MESSAGE_PREFIX);
+
+/** The server's `ArchiveCrewService` note to a Captain, through `lifecycleId`. */
+const CREW_ARCHIVED_MESSAGE_ID_PREFIX = "message:j5:a2a:mcp:crew-archived-by-person:crew-archived:";
 
 const isJ5SpawnBriefMessage = (message: J5UserMessageInput) =>
   message.role === "user" && SPAWN_BRIEF_MESSAGE_ID_PATTERN.test(String(message.id ?? ""));
@@ -429,6 +434,10 @@ function presentSystemMessage(
   }
   if (id.startsWith("agent-handoff-nudge:")) {
     return noticeFrom("handoff-nudge", handoffNudgeNotice(text, resolve), text);
+  }
+  if (id.startsWith(CREW_ARCHIVED_MESSAGE_ID_PREFIX)) {
+    const archived = crewArchivedNotice(text, resolve);
+    if (archived !== null) return noticeFrom("crew-archived", archived, text);
   }
   return {
     group: "notice",

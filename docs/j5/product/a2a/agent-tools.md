@@ -373,14 +373,22 @@ participant, so no Captain check applies to it (Bryant, 2026-09-14).
 
 ### `j5_archive_crew`
 
-**Description (contract):** "Retire a whole Crew you command. Crews archive only as a unit;
-members are never retired one by one. Archiving cancels the Crew's active playbook run, so
-complete it with j5_playbook_complete first. A clean archive completes immediately; otherwise the call
-refuses with the facts and a confirmation_token. Before retrying with that token, check with the
-user through j5_send_message with expect_reply=true. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, merged,
-unshared (no other thread or project uses it) and unused (no session or terminal is open in it),
-keeps every branch and pull request, and lists the rest with their reasons.
-Reuse client_request_id to retry safely."
+**Description (contract):** "Retire a whole Crew you command. Crews archive only as a unit; members
+are never retired one by one. Archiving cancels the Crew's active playbook run, so complete it with
+j5_playbook_complete first. A clean archive completes immediately; otherwise the call refuses with
+the facts and a confirmation_token. Before retrying with that token, check with the user through
+j5_send_message with expect_reply=true. Archiving removes the worktrees J5 created for the Crew's
+seats when they are clean, committed, merged, used by no other thread or project, and have no open
+session or terminal, and keeps every branch and pull request. Anything else stays and is listed in
+the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use,
+task_folder (a folder of several repositories, left for the server's storage cleanup), unverified (a
+check could not run), or failed (the removal itself failed). Worktrees from before this existed, the
+Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on
+another machine is archived there; its worktrees there aren't in this result. If that machine
+doesn't answer, its result is archive_owed and the archive is retried until it lands. If this
+machine no longer follows it, its result is not_followed: it may still be running there. Only
+someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay
+readable. Reuse client_request_id to retry safely."
 
 | Input                | Type              | Required | Meaning                                              |
 | -------------------- | ----------------- | -------- | ---------------------------------------------------- |

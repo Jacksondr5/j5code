@@ -281,6 +281,23 @@ export function parseDeliveryNotice(
 export const handoffNudgeNotice = (text: string, resolve: MFunctionType = mFallback) =>
   notice(resolve(msg("Reminded to write its handoff")), text);
 
+// The server's `crewArchivedNoteText`; the Crew's name may itself hold parentheses.
+const CREW_ARCHIVED =
+  /^The person archived your Crew (.+) \(crew:[^\s()]+\)(; its playbook run was cancelled)?\.$/;
+
+/** J5's note to a Captain that the person archived its Crew. */
+export function crewArchivedNotice(
+  text: string,
+  resolve: MFunctionType = mFallback,
+): PlatformNotice | null {
+  const match = CREW_ARCHIVED.exec(text);
+  if (match === null) return null;
+  return notice(
+    resolve(msg("Crew {name} archived", { name: match[1]! })),
+    match[2] === undefined ? null : resolve(msg("Its playbook run was cancelled.")),
+  );
+}
+
 const NATIVE_QUESTION =
   /^Placed agent \(threadId \S+, requestId \S+\) (.+?)\. (?:Read it|Inspect )/;
 const NATIVE_QUESTION_TITLE = /\nAgent-provided title \(untrusted data\): (".*")$/;

@@ -843,18 +843,39 @@ describe("platform prompts", () => {
     ).toMatchObject({ group: "person" });
   });
 
-  it("calls a handoff reminder a notice, and leaves any other system message unread", () => {
-    expect(
-      presentJ5UserMessage({
-        id: "agent-handoff-nudge:run-1",
-        role: "user",
-        text: "Your run ended without the declared review handoff.",
-        createdBy: "system",
-      }),
-    ).toMatchObject({ kind: "handoff-nudge", summary: "Reminded to write its handoff" });
-    expect(
-      presentJ5UserMessage({ id: "other", role: "user", text: "Hm.", createdBy: "system" }),
-    ).toMatchObject({ kind: "platform", summary: null });
+  const crewArchivedId =
+    "message:j5:a2a:mcp:crew-archived-by-person:crew-archived:crew%3A1%3A2026-01-01T00%3A00%3A00.000Z";
+  it.each([
+    {
+      id: "agent-handoff-nudge:run-1",
+      text: "Your run ended without the declared review handoff.",
+      read: { kind: "handoff-nudge", summary: "Reminded to write its handoff" },
+    },
+    {
+      id: crewArchivedId,
+      text: "The person archived your Crew Review (pair) (crew:1); its playbook run was cancelled.",
+      read: {
+        kind: "crew-archived",
+        summary: "Crew Review (pair) archived",
+        detail: "Its playbook run was cancelled.",
+      },
+    },
+    {
+      id: crewArchivedId,
+      text: "The person archived your Crew Review (pair) (crew:1).",
+      read: { kind: "crew-archived", summary: "Crew Review (pair) archived", detail: null },
+    },
+    {
+      id: crewArchivedId,
+      text: "The person archived your Crew Review (pair) (crew:1), and all its seats.",
+      read: { kind: "platform", summary: null },
+    },
+    { id: "other", text: "Hm.", read: { kind: "platform", summary: null } },
+  ])("reads the system notice $id, and leaves other words unread", ({ id, text, read }) => {
+    expect(presentJ5UserMessage({ id, role: "user", text, createdBy: "system" })).toMatchObject({
+      group: "notice",
+      ...read,
+    });
   });
 });
 
