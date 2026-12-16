@@ -8,4 +8,3 @@ paths:
   - scripts/dev-runner.ts
   - scripts/dev-runner.test.ts
   - apps/server/src/telemetry/AnalyticsService.ts
-  - apps/server/src/telemetry/AnalyticsService.test.ts

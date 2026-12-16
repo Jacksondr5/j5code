@@ -6,4 +6,3 @@ issue: none
 drop_when: never
 paths:
   - apps/server/src/telemetry/AnalyticsService.ts
-  - apps/server/src/telemetry/AnalyticsService.test.ts

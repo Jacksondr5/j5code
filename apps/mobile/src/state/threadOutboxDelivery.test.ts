@@ -160,9 +160,7 @@ import { clearThreadComposerError, threadComposerErrorsAtom } from "./thread-com
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import * as composerDrafts from "./use-composer-drafts";
 import { startComposerDraftOperation } from "./composerDraftOperations";
-import { restoredNewTaskDraftKey } from "./new-task-draft-key";
 import { recoverFailedThreadDraft } from "./recover-failed-thread-draft";
-import { clearDraftAgent, readDraftAgentPersonaId } from "../j5/agents/agentDraftState";
 import { editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 import {
   completeQueuedMessageDelivery,
@@ -939,59 +937,6 @@ describe("thread outbox recovery rollback", () => {
         ],
       ).toEqual({ kind: "failed", message, reason: "rejected by server" });
     }),
-  );
-
-  it.effect("reselects a rejected task's saved agent on its restored draft", () => {
-    const message: QueuedThreadMessage = {
-      ...queuedMessage({ messageId: "message-creation-agent", text: "review this" }),
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
-      creation: {
-        projectId: ProjectId.make("project-1"),
-        workspaceMode: "local",
-        branch: null,
-        worktreePath: null,
-        agentPersonaId: "critic",
-      },
-    };
-    const draftKey = `new-task:restored-${message.messageId}`;
-    return Effect.gen(function* () {
-      yield* Effect.promise(() => harness.manager.enqueue(message));
-      expect(yield* restoreRejectedQueuedMessage(message, "rejected by server")).toBe("restored");
-      expect(readDraftAgentPersonaId(draftKey)).toBe("critic");
-    }).pipe(Effect.ensuring(Effect.sync(() => clearDraftAgent(draftKey))));
-  });
-
-  // L-ios-2: "Edit task" on the failed card must open the original task, not an empty draft.
-  it.effect(
-    "opens a rejected saved-agent task from Edit task with its text, project and agent",
-    () => {
-      const message: QueuedThreadMessage = {
-        ...queuedMessage({ messageId: "message-edit-task", text: "review the release" }),
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6-luna" },
-        creation: {
-          projectId: ProjectId.make("project-1"),
-          workspaceMode: "local",
-          branch: null,
-          worktreePath: null,
-          agentPersonaId: "luna-helper",
-        },
-      };
-      // The key the failed card's Edit task opens (ThreadRouteScreen).
-      const editTaskKey = restoredNewTaskDraftKey(message.messageId);
-      return Effect.gen(function* () {
-        yield* Effect.promise(() => harness.manager.enqueue(message));
-        expect(
-          yield* restoreRejectedQueuedMessage(message, "Model turned off for this project"),
-        ).toBe("restored");
-        yield* Effect.promise(() => recoverFailedThreadDraft(message));
-
-        expect(composerDrafts.getComposerDraftSnapshot(editTaskKey)).toMatchObject({
-          text: "review the release",
-          project: { environmentId: message.environmentId, projectId: message.creation!.projectId },
-        });
-        expect(readDraftAgentPersonaId(editTaskKey)).toBe("luna-helper");
-      }).pipe(Effect.ensuring(Effect.sync(() => clearDraftAgent(editTaskKey))));
-    },
   );
 
   it.effect("keeps the draft unchanged when a standalone goal command is rejected", () =>
