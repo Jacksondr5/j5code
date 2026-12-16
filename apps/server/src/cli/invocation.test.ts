@@ -43,11 +43,11 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
     Effect.gen(function* () {
       const npx = "/home/theo/.npm/_npx/abc/node_modules/t3/dist/bin.mjs";
       expect(yield* rootCommand({ node: "/usr/bin/node", entry: npx })).toBe(
-        "sudo npx @jacksondr5/j5code browser setup",
+        "sudo j5 browser setup",
       );
       expect(
         yield* rootCommand({ node: "/home/theo/.nvm/versions/node/v24/bin/node", entry: npx }),
-      ).toBe('sudo env "PATH=$PATH" npx @jacksondr5/j5code browser setup');
+      ).toBe('sudo env "PATH=$PATH" j5 browser setup');
       expect(
         yield* rootCommand({
           node: "/home/theo/.local/node/bin/node",
@@ -58,9 +58,9 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
     }),
   );
 
-  it.effect("keeps the arguments, so root runs setup on the same J5 home", () =>
+  it.effect("keeps the arguments, so root runs setup on the same T3 home", () =>
     Effect.gen(function* () {
-      const args = ["--base-dir", "/srv/j5 home"];
+      const args = ["--base-dir", "/srv/t3 home"];
       expect(
         yield* rootCommand({
           node: "/home/theo/.local/node/bin/node",
@@ -68,10 +68,10 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
           path: yield* pathWithJ5,
           args,
         }),
-      ).toBe(`sudo env "PATH=$PATH" j5 browser setup --base-dir '/srv/j5 home'`);
+      ).toBe(`sudo env "PATH=$PATH" j5 browser setup --base-dir '/srv/t3 home'`);
       expect(
-        yield* rootCommand({ node: "/opt/j5/j5", entry: "/opt/j5/j5", executable: true, args }),
-      ).toBe("sudo /opt/j5/j5 browser setup --base-dir '/srv/j5 home'");
+        yield* rootCommand({ node: "/opt/t3/t3", entry: "/opt/t3/t3", executable: true, args }),
+      ).toBe("sudo /opt/t3/t3 browser setup --base-dir '/srv/t3 home'");
     }),
   );
 
@@ -105,21 +105,21 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
       expect(
         yield* rootCommand({
-          node: "/opt/j5/j5",
-          entry: "/opt/j5/j5",
+          node: "/opt/t3/t3",
+          entry: "/opt/t3/t3",
           executable: true,
         }),
-      ).toBe("sudo /opt/j5/j5 browser setup");
+      ).toBe("sudo /opt/t3/t3 browser setup");
 
       // A standalone executable started directly (systemd, no launcher) is still this install.
       expect(
         yield* rootCommand({
-          node: "/opt/j5/j5",
-          entry: "/opt/j5/j5",
+          node: "/opt/t3/t3",
+          entry: "/opt/t3/t3",
           executable: true,
           path: yield* pathWithJ5,
         }),
-      ).toBe("sudo /opt/j5/j5 browser setup");
+      ).toBe("sudo /opt/t3/t3 browser setup");
 
       // A global npm launcher runs the downloaded executable; PATH's `t3` is that launcher.
       const prefix = path.join(home, "npm");
