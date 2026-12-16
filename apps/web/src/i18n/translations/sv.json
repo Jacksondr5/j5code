@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Ny worktree från {ref}",
   "4da3f53a1967b072": "Ny worktree från {ref} @ {commit}",
   "e1c52a6fe6461df0": "Befintlig worktree på {branch}",
-  "35ed727d0ec7689e": "vill ha {wanted}. {seat} är en anpassad plats ({wanted} saknas)",
-  "398b0ac1ace52ebe": "vill ha {wanted}. {seat} är en anpassad plats ({wanted} är avstängd)",
-  "d800b3a327e6b55e": "vill ha {wanted}. {seat} är en anpassad plats",
-  "82afb47ef1382ebb": "vill ha {wanted}. {seat} är {persona} ({wanted} saknas)",
-  "47cf5d20ea5ff483": "vill ha {wanted}. {seat} är {persona} ({wanted} är avstängd)",
-  "03806082989d7f3f": "vill ha {wanted}. {seat} är {persona}",
-  "56d71cb1e37d9184": "{step} vill ha {wanted}. {seat} är en anpassad plats ({wanted} saknas)",
-  "3aeabfe804c18365": "{step} vill ha {wanted}. {seat} är en anpassad plats ({wanted} är avstängd)",
-  "7b0f386ddbc84cb8": "{step} vill ha {wanted}. {seat} är en anpassad plats",
-  "a3c3aa62bba09de9": "{step} vill ha {wanted}. {seat} är {persona} ({wanted} saknas)",
-  "912ab836278c9c03": "{step} vill ha {wanted}. {seat} är {persona} ({wanted} är avstängd)",
-  "e6edf2e400fea47c": "{step} vill ha {wanted}. {seat} är {persona}",
   "9cfb45b2a70f867f": "Det här Teamförslaget är inte längre öppet.",
   "53350d839daedb3b": "Det här Teamförslaget godkändes.",
   "9ae7ae2807ec33b9": "Det här Teamförslaget avböjdes.",
@@ -13655,50 +13643,6 @@
   "8cd3eb1720955569": "Öppna Kaptenen",
   "cc142cc12182f213": "Visa mindre",
   "161ed59dee345d82": "Visa mer",
-  "ad399158aaa12f1e": [
-    "Följer Körschema:",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Steg: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Om ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tas bort lämnas ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " utan ansvarig."
-  ],
-  "74de27726d66536a": [
-    "Steg utan ansvarig, utförs av Kaptenen: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Uppdatera körmiljön",
   "2204aec5bd4be989": "Lägg till medlem",
   "4ded69266072369e": "Arbetar…",
@@ -14003,14 +13947,6 @@
   "2991288d19463f04": "Öppna förfrågningar",
   "2ab075f5376c8fee": "Senaste aktivitet",
   "a07086b9f33a189f": "Uppställningen går fortfarande att läsa under Avvecklade Team.",
-  "82fd288d3a4b8e3c": [
-    "Körschema: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Stoppa Team",
   "ef480b12734b6753": "Arkivera Team",
   "5f4486b86f904d50": [
@@ -14158,9 +14094,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Plats",
-  "9c2b004e063096a7": "Kapten",
-  "2bd5b02093231fd6": "lämnar över",
+  "e97e409bef7c68db": "Ägare",
   "8a08109c1c89ac16": "lämnar över till {seat}",
   "00afccd1b63dffb0": "Steg {position} av {total}: {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Öppna Flottan",
@@ -15808,6 +15742,7 @@
   "7f27f2cac362e400": "Inte upptäckt",
   "08328e1a88ebb641": "Uppdateringen misslyckades",
   "482b2a698c0987a4": "Inte kontrollerad",
+  "9c2b004e063096a7": "Kapten",
   "14d59df12a272e5b": "Överordnad agent",
   "07d3e12faea426d5": "Teamplats",
   "36df4a7f7bc398ac": "Peer-agent",

@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Nouveau worktree à partir de {ref}",
   "4da3f53a1967b072": "Nouveau worktree à partir de {ref} @ {commit}",
   "e1c52a6fe6461df0": "Worktree existant sur {branch}",
-  "35ed727d0ec7689e": "demande {wanted} ; {seat} est un poste personnalisé ({wanted} est introuvable)",
-  "398b0ac1ace52ebe": "demande {wanted} ; {seat} est un poste personnalisé ({wanted} est désactivée)",
-  "d800b3a327e6b55e": "demande {wanted} ; {seat} est un poste personnalisé",
-  "82afb47ef1382ebb": "demande {wanted} ; {seat} est {persona} ({wanted} est introuvable)",
-  "47cf5d20ea5ff483": "demande {wanted} ; {seat} est {persona} ({wanted} est désactivée)",
-  "03806082989d7f3f": "demande {wanted} ; {seat} est {persona}",
-  "56d71cb1e37d9184": "{step} demande {wanted} ; {seat} est un poste personnalisé ({wanted} est introuvable)",
-  "3aeabfe804c18365": "{step} demande {wanted} ; {seat} est un poste personnalisé ({wanted} est désactivée)",
-  "7b0f386ddbc84cb8": "{step} demande {wanted} ; {seat} est un poste personnalisé",
-  "a3c3aa62bba09de9": "{step} demande {wanted} ; {seat} est {persona} ({wanted} est introuvable)",
-  "912ab836278c9c03": "{step} demande {wanted} ; {seat} est {persona} ({wanted} est désactivée)",
-  "e6edf2e400fea47c": "{step} demande {wanted} ; {seat} est {persona}",
   "9cfb45b2a70f867f": "Cette proposition d’Équipe n’est plus ouverte.",
   "53350d839daedb3b": "Cette proposition d’Équipe a été approuvée.",
   "9ae7ae2807ec33b9": "Cette proposition d’Équipe a été refusée.",
@@ -13647,50 +13635,6 @@
   "8cd3eb1720955569": "Ouvrir le fil du Capitaine",
   "cc142cc12182f213": "Voir moins",
   "161ed59dee345d82": "Voir plus",
-  "ad399158aaa12f1e": [
-    "Suit le Scénario :",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Étapes : ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Retirer ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " laisse ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " sans responsable."
-  ],
-  "74de27726d66536a": [
-    "Étapes sans responsable, assurées par le Capitaine : ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Actualiser l’environnement d’exécution",
   "2204aec5bd4be989": "Ajouter un membre",
   "4ded69266072369e": "En cours…",
@@ -13995,14 +13939,6 @@
   "2991288d19463f04": "Demandes ouvertes",
   "2ab075f5376c8fee": "Dernière activité",
   "a07086b9f33a189f": "La composition reste consultable dans Équipes retirées.",
-  "82fd288d3a4b8e3c": [
-    "Scénario : ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Arrêter l’Équipe",
   "ef480b12734b6753": "Archiver l’Équipe",
   "5f4486b86f904d50": [
@@ -14150,9 +14086,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Poste",
-  "9c2b004e063096a7": "Capitaine",
-  "2bd5b02093231fd6": "transfert en cours",
+  "e97e409bef7c68db": "Propriétaire",
   "8a08109c1c89ac16": "transfert à {seat}",
   "00afccd1b63dffb0": "Étape {position} sur {total} : {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Ouvrir la Flotte",
@@ -15797,6 +15731,7 @@
   "7f27f2cac362e400": "Non détecté",
   "08328e1a88ebb641": "Échec de l’actualisation",
   "482b2a698c0987a4": "Non vérifié",
+  "9c2b004e063096a7": "Capitaine",
   "14d59df12a272e5b": "Agent parent",
   "07d3e12faea426d5": "Poste d’Équipe",
   "36df4a7f7bc398ac": "Agent pair",

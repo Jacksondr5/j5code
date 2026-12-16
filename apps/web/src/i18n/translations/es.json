@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Nuevo worktree desde {ref}",
   "4da3f53a1967b072": "Nuevo worktree desde {ref} @ {commit}",
   "e1c52a6fe6461df0": "Worktree existente en {branch}",
-  "35ed727d0ec7689e": "pide {wanted}. {seat} es un puesto personalizado (falta {wanted})",
-  "398b0ac1ace52ebe": "pide {wanted}. {seat} es un puesto personalizado ({wanted} está desactivado)",
-  "d800b3a327e6b55e": "pide {wanted}. {seat} es un puesto personalizado",
-  "82afb47ef1382ebb": "pide {wanted}. {seat} es {persona} (falta {wanted})",
-  "47cf5d20ea5ff483": "pide {wanted}. {seat} es {persona} ({wanted} está desactivado)",
-  "03806082989d7f3f": "pide {wanted}. {seat} es {persona}",
-  "56d71cb1e37d9184": "{step} pide {wanted}. {seat} es un puesto personalizado (falta {wanted})",
-  "3aeabfe804c18365": "{step} pide {wanted}. {seat} es un puesto personalizado ({wanted} está desactivado)",
-  "7b0f386ddbc84cb8": "{step} pide {wanted}. {seat} es un puesto personalizado",
-  "a3c3aa62bba09de9": "{step} pide {wanted}. {seat} es {persona} (falta {wanted})",
-  "912ab836278c9c03": "{step} pide {wanted}. {seat} es {persona} ({wanted} está desactivado)",
-  "e6edf2e400fea47c": "{step} pide {wanted}. {seat} es {persona}",
   "9cfb45b2a70f867f": "Esta propuesta de Equipo ya no está abierta.",
   "53350d839daedb3b": "Se aprobó esta propuesta de Equipo.",
   "9ae7ae2807ec33b9": "Se rechazó esta propuesta de Equipo.",
@@ -13642,50 +13630,6 @@
   "8cd3eb1720955569": "Abrir Capitán",
   "cc142cc12182f213": "Ver menos",
   "161ed59dee345d82": "Ver más",
-  "ad399158aaa12f1e": [
-    "Sigue el Guion:",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Pasos: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Quitar a ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " deja sin asignar ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    "."
-  ],
-  "74de27726d66536a": [
-    "Pasos sin asignar que hace el Capitán: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Actualizar configuración de ejecución",
   "2204aec5bd4be989": "Añadir miembro",
   "4ded69266072369e": "Trabajando…",
@@ -13990,14 +13934,6 @@
   "2991288d19463f04": "Solicitudes abiertas",
   "2ab075f5376c8fee": "Última actividad",
   "a07086b9f33a189f": "La plantilla se puede seguir consultando en Equipos retirados.",
-  "82fd288d3a4b8e3c": [
-    "Guion: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Detener Equipo",
   "ef480b12734b6753": "Archivar Equipo",
   "5f4486b86f904d50": [
@@ -14145,9 +14081,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Puesto",
-  "9c2b004e063096a7": "Capitán",
-  "2bd5b02093231fd6": "traspasando",
+  "e97e409bef7c68db": "Propietario",
   "8a08109c1c89ac16": "traspasando a {seat}",
   "00afccd1b63dffb0": "Paso {position} de {total}: {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Abrir Flota",
@@ -15792,6 +15726,7 @@
   "7f27f2cac362e400": "Sin detectar",
   "08328e1a88ebb641": "Falló la actualización",
   "482b2a698c0987a4": "Sin comprobar",
+  "9c2b004e063096a7": "Capitán",
   "14d59df12a272e5b": "Agente padre",
   "07d3e12faea426d5": "Puesto del Equipo",
   "36df4a7f7bc398ac": "Agente par",

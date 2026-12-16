@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "New worktree from {ref}",
   "4da3f53a1967b072": "New worktree from {ref} @ {commit}",
   "e1c52a6fe6461df0": "Existing worktree on {branch}",
-  "35ed727d0ec7689e": "wants {wanted}; {seat} is a custom seat ({wanted} is missing)",
-  "398b0ac1ace52ebe": "wants {wanted}; {seat} is a custom seat ({wanted} is turned off)",
-  "d800b3a327e6b55e": "wants {wanted}; {seat} is a custom seat",
-  "82afb47ef1382ebb": "wants {wanted}; {seat} is {persona} ({wanted} is missing)",
-  "47cf5d20ea5ff483": "wants {wanted}; {seat} is {persona} ({wanted} is turned off)",
-  "03806082989d7f3f": "wants {wanted}; {seat} is {persona}",
-  "56d71cb1e37d9184": "{step} wants {wanted}; {seat} is a custom seat ({wanted} is missing)",
-  "3aeabfe804c18365": "{step} wants {wanted}; {seat} is a custom seat ({wanted} is turned off)",
-  "7b0f386ddbc84cb8": "{step} wants {wanted}; {seat} is a custom seat",
-  "a3c3aa62bba09de9": "{step} wants {wanted}; {seat} is {persona} ({wanted} is missing)",
-  "912ab836278c9c03": "{step} wants {wanted}; {seat} is {persona} ({wanted} is turned off)",
-  "e6edf2e400fea47c": "{step} wants {wanted}; {seat} is {persona}",
   "9cfb45b2a70f867f": "This Crew proposal is no longer open.",
   "53350d839daedb3b": "This Crew proposal was approved.",
   "9ae7ae2807ec33b9": "This Crew proposal was declined.",
@@ -13657,50 +13645,6 @@
   "8cd3eb1720955569": "Open Captain",
   "cc142cc12182f213": "View less",
   "161ed59dee345d82": "View more",
-  "ad399158aaa12f1e": [
-    "Follows playbook:",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Steps: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Removing ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " leaves ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " unowned."
-  ],
-  "74de27726d66536a": [
-    "Unowned steps, done by the Captain: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Refresh runtime",
   "2204aec5bd4be989": "Add member",
   "4ded69266072369e": "Working…",
@@ -14005,14 +13949,6 @@
   "2991288d19463f04": "Open asks",
   "2ab075f5376c8fee": "Last activity",
   "a07086b9f33a189f": "The roster stays readable under Retired crews.",
-  "82fd288d3a4b8e3c": [
-    "Playbook: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Stop crew",
   "ef480b12734b6753": "Archive crew",
   "5f4486b86f904d50": [
@@ -14161,9 +14097,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Seat",
-  "9c2b004e063096a7": "Captain",
-  "2bd5b02093231fd6": "handing off",
+  "e97e409bef7c68db": "Owner",
   "8a08109c1c89ac16": "handing off to {seat}",
   "00afccd1b63dffb0": "Step {position} of {total}: {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Open fleet",
@@ -15812,6 +15746,7 @@
   "7f27f2cac362e400": "Not detected",
   "08328e1a88ebb641": "Refresh failed",
   "482b2a698c0987a4": "Not checked",
+  "9c2b004e063096a7": "Captain",
   "14d59df12a272e5b": "Parent agent",
   "07d3e12faea426d5": "Crew seat",
   "36df4a7f7bc398ac": "Peer Agent",

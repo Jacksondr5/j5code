@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Novo worktree a partir de {ref}",
   "4da3f53a1967b072": "Novo worktree a partir de {ref} @ {commit}",
   "e1c52a6fe6461df0": "Worktree existente no branch {branch}",
-  "35ed727d0ec7689e": "quer {wanted}. {seat} é uma posição personalizada ({wanted} está ausente)",
-  "398b0ac1ace52ebe": "quer {wanted}. {seat} é uma posição personalizada ({wanted} está desativada)",
-  "d800b3a327e6b55e": "quer {wanted}. {seat} é uma posição personalizada",
-  "82afb47ef1382ebb": "quer {wanted}. {seat} é {persona} ({wanted} está ausente)",
-  "47cf5d20ea5ff483": "quer {wanted}. {seat} é {persona} ({wanted} está desativada)",
-  "03806082989d7f3f": "quer {wanted}. {seat} é {persona}",
-  "56d71cb1e37d9184": "{step} quer {wanted}. {seat} é uma posição personalizada ({wanted} está ausente)",
-  "3aeabfe804c18365": "{step} quer {wanted}. {seat} é uma posição personalizada ({wanted} está desativada)",
-  "7b0f386ddbc84cb8": "{step} quer {wanted}. {seat} é uma posição personalizada",
-  "a3c3aa62bba09de9": "{step} quer {wanted}. {seat} é {persona} ({wanted} está ausente)",
-  "912ab836278c9c03": "{step} quer {wanted}. {seat} é {persona} ({wanted} está desativada)",
-  "e6edf2e400fea47c": "{step} quer {wanted}. {seat} é {persona}",
   "9cfb45b2a70f867f": "Esta proposta de Equipe não está mais aberta.",
   "53350d839daedb3b": "Esta proposta de Equipe foi aprovada.",
   "9ae7ae2807ec33b9": "Esta proposta de Equipe foi recusada.",
@@ -6166,52 +6154,7 @@
   "58568e940eda9d78": "Já respondido",
   "3ba79636a0f189bd": "Este servidor está desconectado. Você pode responder quando voltar.",
   "01eb9787f63b0e66": "Pede aprovações",
-  "dc8914aa8eae4654": [
-    "Etapas:",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad399158aaa12f1e": [
-    "Segue o Roteiro:",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
   "6adc653dd61f46a0": "Resolvendo configuração de execução…",
-  "8b6293d6f059f503": [
-    "Remover ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " deixa ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " sem responsável."
-  ],
-  "74de27726d66536a": [
-    "Etapas sem responsável, executadas pelo Capitão: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "902eb73c4cc7c6f1": "Carregando a proposta…",
   "0e2fbdbfeb34d11f": "Capitão",
   "cbd1bcc44e1e49ed": "Pai",

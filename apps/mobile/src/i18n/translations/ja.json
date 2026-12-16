@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "{ref} から新規ワークツリー",
   "4da3f53a1967b072": "{ref} @ {commit} から新規ワークツリー",
   "e1c52a6fe6461df0": "{branch} の既存ワークツリー",
-  "35ed727d0ec7689e": "希望は {wanted}。{seat} はカスタム席です（{wanted} が見つかりません）",
-  "398b0ac1ace52ebe": "希望は {wanted}。{seat} はカスタム席です（{wanted} はオフです）",
-  "d800b3a327e6b55e": "希望は {wanted}。{seat} はカスタム席です",
-  "82afb47ef1382ebb": "希望は {wanted}。{seat} は {persona} です（{wanted} が見つかりません）",
-  "47cf5d20ea5ff483": "希望は {wanted}。{seat} は {persona} です（{wanted} はオフです）",
-  "03806082989d7f3f": "希望は {wanted}。{seat} は {persona} です",
-  "56d71cb1e37d9184": "{step} の希望は {wanted}。{seat} はカスタム席です（{wanted} が見つかりません）",
-  "3aeabfe804c18365": "{step} の希望は {wanted}。{seat} はカスタム席です（{wanted} はオフです）",
-  "7b0f386ddbc84cb8": "{step} の希望は {wanted}。{seat} はカスタム席です",
-  "a3c3aa62bba09de9": "{step} の希望は {wanted}。{seat} は {persona} です（{wanted} が見つかりません）",
-  "912ab836278c9c03": "{step} の希望は {wanted}。{seat} は {persona} です（{wanted} はオフです）",
-  "e6edf2e400fea47c": "{step} の希望は {wanted}。{seat} は {persona} です",
   "9cfb45b2a70f867f": "このクルーの提案は締め切られました。",
   "53350d839daedb3b": "このクルーの提案は承認されました。",
   "9ae7ae2807ec33b9": "このクルーの提案は却下されました。",
@@ -6140,49 +6128,7 @@
   "58568e940eda9d78": "回答済み",
   "3ba79636a0f189bd": "このサーバーに接続していません。再接続後に回答できます。",
   "01eb9787f63b0e66": "承認を求めます",
-  "dc8914aa8eae4654": [
-    "ステップ：",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad399158aaa12f1e": [
-    "従うプレイブック：",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
   "6adc653dd61f46a0": "ランタイムを解決中…",
-  "8b6293d6f059f503": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " を削除すると、",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " が担当者なしになります。"
-  ],
-  "74de27726d66536a": [
-    "担当者がいないステップ（キャプテンが実施）：",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "902eb73c4cc7c6f1": "提案を読み込み中…",
   "0e2fbdbfeb34d11f": "キャプテン",
   "cbd1bcc44e1e49ed": "親",

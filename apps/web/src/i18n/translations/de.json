@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Neuer Worktree ab {ref}",
   "4da3f53a1967b072": "Neuer Worktree ab {ref} @ {commit}",
   "e1c52a6fe6461df0": "Vorhandener Worktree auf {branch}",
-  "35ed727d0ec7689e": "benötigt {wanted}; {seat} ist ein benutzerdefinierter Platz ({wanted} fehlt)",
-  "398b0ac1ace52ebe": "benötigt {wanted}; {seat} ist ein benutzerdefinierter Platz ({wanted} ist deaktiviert)",
-  "d800b3a327e6b55e": "benötigt {wanted}; {seat} ist ein benutzerdefinierter Platz",
-  "82afb47ef1382ebb": "benötigt {wanted}; {seat} ist {persona} ({wanted} fehlt)",
-  "47cf5d20ea5ff483": "benötigt {wanted}; {seat} ist {persona} ({wanted} ist deaktiviert)",
-  "03806082989d7f3f": "benötigt {wanted}; {seat} ist {persona}",
-  "56d71cb1e37d9184": "{step} benötigt {wanted}; {seat} ist ein benutzerdefinierter Platz ({wanted} fehlt)",
-  "3aeabfe804c18365": "{step} benötigt {wanted}; {seat} ist ein benutzerdefinierter Platz ({wanted} ist deaktiviert)",
-  "7b0f386ddbc84cb8": "{step} benötigt {wanted}; {seat} ist ein benutzerdefinierter Platz",
-  "a3c3aa62bba09de9": "{step} benötigt {wanted}; {seat} ist {persona} ({wanted} fehlt)",
-  "912ab836278c9c03": "{step} benötigt {wanted}; {seat} ist {persona} ({wanted} ist deaktiviert)",
-  "e6edf2e400fea47c": "{step} benötigt {wanted}; {seat} ist {persona}",
   "9cfb45b2a70f867f": "Dieser Crew-Vorschlag ist nicht mehr offen.",
   "53350d839daedb3b": "Dieser Crew-Vorschlag wurde genehmigt.",
   "9ae7ae2807ec33b9": "Dieser Crew-Vorschlag wurde abgelehnt.",
@@ -13649,50 +13637,6 @@
   "8cd3eb1720955569": "Kapitän öffnen",
   "cc142cc12182f213": "Weniger anzeigen",
   "161ed59dee345d82": "Mehr anzeigen",
-  "ad399158aaa12f1e": [
-    "Folgt dem Ablaufplan:",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Schritte: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Wenn du ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " entfernst, bleibt Folgendes unzugewiesen: ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    "."
-  ],
-  "74de27726d66536a": [
-    "Nicht zugewiesene Schritte übernimmt der Kapitän: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Laufzeit aktualisieren",
   "2204aec5bd4be989": "Mitglied hinzufügen",
   "4ded69266072369e": "Wird ausgeführt…",
@@ -13997,14 +13941,6 @@
   "2991288d19463f04": "Offene Anfragen",
   "2ab075f5376c8fee": "Letzte Aktivität",
   "a07086b9f33a189f": "Die Besetzung bleibt unter „Aufgelöste Crews“ lesbar.",
-  "82fd288d3a4b8e3c": [
-    "Ablaufplan: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Crew stoppen",
   "ef480b12734b6753": "Crew archivieren",
   "5f4486b86f904d50": [
@@ -14152,9 +14088,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Platz",
-  "9c2b004e063096a7": "Kapitän",
-  "2bd5b02093231fd6": "Wird übergeben",
+  "e97e409bef7c68db": "Besitzer",
   "8a08109c1c89ac16": "Übergabe an {seat}",
   "00afccd1b63dffb0": "Schritt {position} von {total}: {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Flotte öffnen",
@@ -15797,6 +15731,7 @@
   "7f27f2cac362e400": "Nicht erkannt",
   "08328e1a88ebb641": "Aktualisierung fehlgeschlagen",
   "482b2a698c0987a4": "Nicht geprüft",
+  "9c2b004e063096a7": "Kapitän",
   "14d59df12a272e5b": "Übergeordneter Agent",
   "07d3e12faea426d5": "Crew-Platz",
   "36df4a7f7bc398ac": "Peer-Agent",

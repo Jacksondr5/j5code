@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Nuevo worktree desde {ref}",
   "4da3f53a1967b072": "Nuevo worktree desde {ref} @ {commit}",
   "e1c52a6fe6461df0": "Worktree existente en {branch}",
-  "35ed727d0ec7689e": "pide {wanted}. {seat} es un puesto personalizado (falta {wanted})",
-  "398b0ac1ace52ebe": "pide {wanted}. {seat} es un puesto personalizado ({wanted} está desactivado)",
-  "d800b3a327e6b55e": "pide {wanted}. {seat} es un puesto personalizado",
-  "82afb47ef1382ebb": "pide {wanted}. {seat} es {persona} (falta {wanted})",
-  "47cf5d20ea5ff483": "pide {wanted}. {seat} es {persona} ({wanted} está desactivado)",
-  "03806082989d7f3f": "pide {wanted}. {seat} es {persona}",
-  "56d71cb1e37d9184": "{step} pide {wanted}. {seat} es un puesto personalizado (falta {wanted})",
-  "3aeabfe804c18365": "{step} pide {wanted}. {seat} es un puesto personalizado ({wanted} está desactivado)",
-  "7b0f386ddbc84cb8": "{step} pide {wanted}. {seat} es un puesto personalizado",
-  "a3c3aa62bba09de9": "{step} pide {wanted}. {seat} es {persona} (falta {wanted})",
-  "912ab836278c9c03": "{step} pide {wanted}. {seat} es {persona} ({wanted} está desactivado)",
-  "e6edf2e400fea47c": "{step} pide {wanted}. {seat} es {persona}",
   "9cfb45b2a70f867f": "Esta propuesta de Equipo ya no está abierta.",
   "53350d839daedb3b": "Se aprobó esta propuesta de Equipo.",
   "9ae7ae2807ec33b9": "Se rechazó esta propuesta de Equipo.",
@@ -6164,52 +6152,7 @@
   "58568e940eda9d78": "Ya respondida",
   "3ba79636a0f189bd": "Este servidor no está conectado. Podrás responder cuando vuelva.",
   "01eb9787f63b0e66": "Pide aprobaciones",
-  "dc8914aa8eae4654": [
-    "Pasos:",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad399158aaa12f1e": [
-    "Sigue el Guion:",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
   "6adc653dd61f46a0": "Resolviendo la configuración de ejecución…",
-  "8b6293d6f059f503": [
-    "Quitar a ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " deja sin asignar ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    "."
-  ],
-  "74de27726d66536a": [
-    "Pasos sin asignar que hace el Capitán: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "902eb73c4cc7c6f1": "Cargando la propuesta…",
   "0e2fbdbfeb34d11f": "Capitán",
   "cbd1bcc44e1e49ed": "Padre",

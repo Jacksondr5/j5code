@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "{ref}에서 새 워크트리",
   "4da3f53a1967b072": "{ref} @ {commit}에서 새 워크트리",
   "e1c52a6fe6461df0": "{branch}의 기존 워크트리",
-  "35ed727d0ec7689e": "{wanted} 요청 · {seat} 자리는 사용자 지정({wanted} 누락)",
-  "398b0ac1ace52ebe": "{wanted} 요청 · {seat} 자리는 사용자 지정({wanted} 꺼짐)",
-  "d800b3a327e6b55e": "{wanted} 요청 · {seat} 자리는 사용자 지정",
-  "82afb47ef1382ebb": "{wanted} 요청 · {seat} 자리는 {persona}({wanted} 누락)",
-  "47cf5d20ea5ff483": "{wanted} 요청 · {seat} 자리는 {persona}({wanted} 꺼짐)",
-  "03806082989d7f3f": "{wanted} 요청 · {seat} 자리는 {persona}",
-  "56d71cb1e37d9184": "{step} 단계에서 {wanted} 요청 · {seat} 자리는 사용자 지정({wanted} 누락)",
-  "3aeabfe804c18365": "{step} 단계에서 {wanted} 요청 · {seat} 자리는 사용자 지정({wanted} 꺼짐)",
-  "7b0f386ddbc84cb8": "{step} 단계에서 {wanted} 요청 · {seat} 자리는 사용자 지정",
-  "a3c3aa62bba09de9": "{step} 단계에서 {wanted} 요청 · {seat} 자리는 {persona}({wanted} 누락)",
-  "912ab836278c9c03": "{step} 단계에서 {wanted} 요청 · {seat} 자리는 {persona}({wanted} 꺼짐)",
-  "e6edf2e400fea47c": "{step} 단계에서 {wanted} 요청 · {seat} 자리는 {persona}",
   "9cfb45b2a70f867f": "이 크루 제안은 더 이상 열려 있지 않습니다.",
   "53350d839daedb3b": "이 크루 제안이 승인되었습니다.",
   "9ae7ae2807ec33b9": "이 크루 제안이 거절되었습니다.",
@@ -6149,51 +6137,7 @@
   "58568e940eda9d78": "이미 답변함",
   "3ba79636a0f189bd": "이 서버에 연결되어 있지 않습니다. 다시 연결되면 답변할 수 있습니다.",
   "01eb9787f63b0e66": "승인 요청",
-  "dc8914aa8eae4654": [
-    "단계:",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad399158aaa12f1e": [
-    "따르는 플레이북:",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
   "6adc653dd61f46a0": "런타임 확인 중…",
-  "8b6293d6f059f503": [
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " 자리를 제거하면 ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " 단계에 담당자가 없게 됩니다."
-  ],
-  "74de27726d66536a": [
-    "담당자가 없어 캡틴이 수행하는 단계: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "902eb73c4cc7c6f1": "제안 불러오는 중…",
   "0e2fbdbfeb34d11f": "캡틴",
   "cbd1bcc44e1e49ed": "상위",

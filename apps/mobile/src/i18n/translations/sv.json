@@ -708,18 +708,6 @@
   "a5ff2020db6e5850": "Ny worktree från {ref}",
   "4da3f53a1967b072": "Ny worktree från {ref} @ {commit}",
   "e1c52a6fe6461df0": "Befintlig worktree på {branch}",
-  "35ed727d0ec7689e": "vill ha {wanted}. {seat} är en anpassad plats ({wanted} saknas)",
-  "398b0ac1ace52ebe": "vill ha {wanted}. {seat} är en anpassad plats ({wanted} är avstängd)",
-  "d800b3a327e6b55e": "vill ha {wanted}. {seat} är en anpassad plats",
-  "82afb47ef1382ebb": "vill ha {wanted}. {seat} är {persona} ({wanted} saknas)",
-  "47cf5d20ea5ff483": "vill ha {wanted}. {seat} är {persona} ({wanted} är avstängd)",
-  "03806082989d7f3f": "vill ha {wanted}. {seat} är {persona}",
-  "56d71cb1e37d9184": "{step} vill ha {wanted}. {seat} är en anpassad plats ({wanted} saknas)",
-  "3aeabfe804c18365": "{step} vill ha {wanted}. {seat} är en anpassad plats ({wanted} är avstängd)",
-  "7b0f386ddbc84cb8": "{step} vill ha {wanted}. {seat} är en anpassad plats",
-  "a3c3aa62bba09de9": "{step} vill ha {wanted}. {seat} är {persona} ({wanted} saknas)",
-  "912ab836278c9c03": "{step} vill ha {wanted}. {seat} är {persona} ({wanted} är avstängd)",
-  "e6edf2e400fea47c": "{step} vill ha {wanted}. {seat} är {persona}",
   "9cfb45b2a70f867f": "Det här Teamförslaget är inte längre öppet.",
   "53350d839daedb3b": "Det här Teamförslaget godkändes.",
   "9ae7ae2807ec33b9": "Det här Teamförslaget avböjdes.",
@@ -6170,52 +6158,7 @@
   "58568e940eda9d78": "Redan besvarad",
   "3ba79636a0f189bd": "Den här servern är inte ansluten. Du kan svara när den är tillbaka.",
   "01eb9787f63b0e66": "Ber om godkännanden",
-  "dc8914aa8eae4654": [
-    "Steg:",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad399158aaa12f1e": [
-    "Följer Körschema:",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
   "6adc653dd61f46a0": "Fastställer körmiljö…",
-  "8b6293d6f059f503": [
-    "Om ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tas bort lämnas ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " utan ansvarig."
-  ],
-  "74de27726d66536a": [
-    "Steg utan ansvarig, utförs av Kaptenen: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "902eb73c4cc7c6f1": "Läser in förslaget…",
   "0e2fbdbfeb34d11f": "Kapten",
   "cbd1bcc44e1e49ed": "Överordnad",
