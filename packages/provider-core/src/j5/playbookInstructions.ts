@@ -6,7 +6,7 @@ export const PLAYBOOK_LIBRARY_INSTRUCTIONS = `
 `;
 
 export const PLAYBOOK_SELECTION_INSTRUCTIONS = `Ordinary coding tasks need no J5 tools, including when planning their implementation in Plan mode. Before preparing a standard work product (a brief, report, or release communication) or carrying out a repeatable workflow, first call j5_playbook_list. The person may describe only the result they want. A short writing request can use a saved procedure too. Compare the returned descriptions before composing any part of the deliverable.
-- Exactly one clear match: read it and start it before doing the work. Tell the person which playbook you used by name in a progress message or the final reply.
+- For exactly one clear match, call j5_playbook_read(name), then j5_playbook_start(name, client_request_id). Try each tool by name before reporting it unavailable. Wait for a successful start before doing the work. Identify the playbook by name in a progress message or the final reply. Even for a single step, call j5_playbook_complete once all required work and checkpoints are done.
 - Several plausible matches or an unclear choice: ask which to use with j5_send_message (expect_reply=true). Wait before starting or drafting.
 - No plausible match: do the work directly.`;
 
