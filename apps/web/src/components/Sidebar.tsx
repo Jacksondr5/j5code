@@ -231,7 +231,7 @@ import {
   type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
-import { archiveGate } from "../j5/a2a/archiveFlow";
+import { archiveGate, useArchiveSpawnedChild } from "../j5/a2a/archiveFlow";
 import { useAgentSpawnedThreadKeys } from "../j5/threads/SpawnedChildrenClient";
 import {
   isSidebarMember,
@@ -1642,6 +1642,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     renamingOriginalTitleRef.current = title;
   });
   const cancelThreadRename = () => setRenamingThreadRef(null);
+  const archiveSpawnedChild = useArchiveSpawnedChild(archiveThread, confirmThreadArchive);
   const renamingChildThreadKey =
     renamingThreadKey !== null && !threadByKey.has(renamingThreadKey) ? renamingThreadKey : null;
   const commitThreadRename = (threadRef: ScopedThreadRef, title: string) => {
@@ -3702,6 +3703,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             isRenaming={renamingThreadKey === threadKey}
                             renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                             renamingChildThreadKey={renamingChildThreadKey}
+                            onArchiveThread={archiveSpawnedChild}
                             onContextMenu={handleThreadContextMenu}
                             onSettle={attemptSettle}
                             onActionSweepStart={startActionSweep}

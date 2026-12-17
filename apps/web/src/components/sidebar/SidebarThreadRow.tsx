@@ -140,7 +140,7 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
-import { SpawnedChildren } from "../../j5/threads/SpawnedChildren";
+import { SpawnedChildren, type SpawnedChildActions } from "../../j5/threads/SpawnedChildren";
 import { ThreadCardIdentity } from "../../j5/threads/ThreadCardIdentity";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
@@ -640,6 +640,7 @@ type SidebarThreadRowProps = {
   onRenameTitleChange: (title: string) => void;
   onCommitRename: (threadRef: ScopedThreadRef, title: string) => void;
   onCancelRename: () => void;
+  onArchiveThread: SpawnedChildActions["onArchive"];
   isRenaming: boolean;
   renamingTitle: string;
   // A thread being renamed that has no row of its own: one of the spawned children below.
@@ -1328,6 +1329,17 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     </span>
   ) : null;
 
+  const spawnedChildren = (
+    <SpawnedChildren
+      thread={thread}
+      renamingThreadKey={props.renamingChildThreadKey}
+      onContextMenu={onContextMenu}
+      onCommitRename={onCommitRename}
+      onCancelRename={onCancelRename}
+      onArchive={props.onArchiveThread}
+    />
+  );
+
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
@@ -1549,16 +1561,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           </TooltipTrigger>
           {detailsTooltip}
         </Tooltip>
-        {/* J5 (register D22): agent-spawned threads list under their spawner, as on a card. */}
-        {inFolder ? (
-          <SpawnedChildren
-            thread={thread}
-            renamingThreadKey={props.renamingChildThreadKey}
-            onContextMenu={onContextMenu}
-            onCommitRename={onCommitRename}
-            onCancelRename={onCancelRename}
-          />
-        ) : null}
+        {inFolder ? spawnedChildren : null}
       </li>
     );
   }
@@ -1781,13 +1784,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         </TooltipTrigger>
         {detailsTooltip}
       </Tooltip>
-      <SpawnedChildren
-        thread={thread}
-        renamingThreadKey={props.renamingChildThreadKey}
-        onContextMenu={onContextMenu}
-        onCommitRename={onCommitRename}
-        onCancelRename={onCancelRename}
-      />
+      {spawnedChildren}
     </li>
   );
 });
