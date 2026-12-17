@@ -33,12 +33,15 @@ import {
 } from "../AgentCrewInstanceService.ts";
 import { ArchiveAgentService } from "../ArchiveAgentService.ts";
 import { A2AArchiveFacts } from "../ArchiveFactsService.ts";
+import { resolveReviewAuthors } from "../../agents/agentPersonaReviewIndependence.ts";
 import { CrewLaunchService } from "../CrewLaunchService.ts";
 import { archiveSeat, moveSeat, restoreSeat, stopSeat } from "../crewSeatActs.ts";
 import { CrewWorktrees } from "../CrewWorktrees.ts";
 import {
   CrewSeatArchiveRequest,
   CrewSeatArchiveResult,
+  CrewSeatAuthorsRequest,
+  type CrewSeatAuthorsResult,
   CrewSeatFactsRequest,
   CrewSeatFactsResult,
   CrewSeatLaunchRequest,
@@ -317,6 +320,7 @@ const hostInput = Effect.fn("j5.a2a.crewSeat.hostInput")(function* (
     },
     definition: definition === undefined ? undefined : definition.success,
     reviewAuthorModels: request.review_author_models,
+    reviewAuthorsPartlyUnknown: request.review_authors_partly_unknown,
     project: { id: project.value.id, title: project.value.title },
     escalationId: request.escalation_id,
   };
@@ -613,6 +617,14 @@ const seatHome = Effect.fn("j5.a2a.crewSeat.seatHome")(function* (threadId: Thre
   return home.state === "registered" ? home.projectId : null;
 });
 
+const authors = Effect.fn("j5.a2a.crewSeat.authors")(function* (raw: unknown) {
+  const { request, seat } = yield* seatAct(raw, CrewSeatAuthorsRequest);
+  const { models, partlyUnknown } = yield* resolveReviewAuthors({
+    threads: [{ threadId: seat.threadId, named: true, skipReviewer: request.skip_reviewer }],
+  }).pipe(Effect.mapError(failedHere));
+  return { models, partlyUnknown } satisfies typeof CrewSeatAuthorsResult.Type;
+});
+
 const facts = Effect.fn("j5.a2a.crewSeat.facts")(function* (raw: unknown) {
   const { seat } = yield* seatAct(raw, CrewSeatFactsRequest);
   const archiveAgent = yield* ArchiveAgentService;
@@ -723,6 +735,7 @@ export const crewSeatActions = {
   roster,
   watch,
   stop,
+  authors,
   facts,
   archive,
   settle,
@@ -749,6 +762,8 @@ export const crewSeatHandler = j5Writes(
           return yield* watch(input.request);
         case "stop":
           return yield* stop(input.request);
+        case "authors":
+          return yield* authors(input.request);
         case "facts":
           return yield* facts(input.request);
         case "archive":

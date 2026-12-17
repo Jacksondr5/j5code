@@ -83,6 +83,8 @@ import {
   crewSeatLink,
   crewSeatPeerServices,
   crewSeatRoutes,
+  CrewSeatAuthorsResult,
+  type CrewSeatAuthorsRequest,
   CrewSeatLaunchResult,
   CrewSeatPinResult,
   CrewSeatPreviewResult,
@@ -173,6 +175,7 @@ export interface CrewSeatOrigin {
   readonly definitions?: ReadonlyMap<string, AgentPersonaDefinition> | undefined;
   /** The models of the work a reviewer reviews, sent with seats from another machine. */
   readonly reviewAuthorModels?: ReadonlyArray<string> | undefined;
+  readonly reviewAuthorsPartlyUnknown?: boolean | undefined;
 }
 
 const originOf = (captain: CrewCaptain): CrewSeatOrigin => ({
@@ -232,6 +235,7 @@ export interface CrewHostSeatLaunchInput {
   readonly seat: CrewLaunchSeat;
   readonly definition: AgentPersonaDefinition | undefined;
   readonly reviewAuthorModels: ReadonlyArray<string>;
+  readonly reviewAuthorsPartlyUnknown?: boolean | undefined;
   readonly threadId: ThreadId;
   readonly project: { readonly id: ProjectId; readonly title: string };
   /** The id the Captain's server chose for a refusal here; none from an older J5. */
@@ -437,13 +441,15 @@ export type CrewLaunchError =
  */
 export type CrewSeatPick = "person" | "agent";
 
+type CrewAuthors = Pick<AgentCrewInstance, "id" | "members" | "replaced">;
+
 export interface CrewLaunchServiceShape {
   readonly resolveSeats: (
     captain: CrewCaptain,
     seats: ReadonlyArray<CrewLaunchSeat>,
     pick: CrewSeatPick,
     /** The Crew the seats join, for an addition: its members, live or replaced, are authors a reviewer may review. */
-    crew?: Pick<AgentCrewInstance, "members" | "replaced"> | null,
+    crew?: CrewAuthors | null,
   ) => Effect.Effect<ReadonlyArray<ResolvedCrewLaunchSeat>, CrewLaunchError>;
   /**
    * Each seat's workspace choice as it should be stored: a new worktree's base resolved to a
@@ -622,7 +628,7 @@ export const layer = Layer.effect(
       origin: CrewSeatOrigin,
       seats: ReadonlyArray<CrewLaunchSeat>,
       pick: CrewSeatPick,
-      crew: Pick<AgentCrewInstance, "members" | "replaced"> | null,
+      crew: CrewAuthors | null,
     ) {
       const agentPick = pick === "agent";
       // Read once: an agent's seats are held to the Captain's access and the project's lists.
@@ -704,12 +710,15 @@ export const layer = Layer.effect(
       // A reviewer's authors are the seats and members it reviews; by default every one that is
       // not a reviewer itself. A replaced member's work is still in the Crew's, so it counts too.
       // Seats on this roster resolve first, so their models are known.
-      const reviewAuthors = (seat: CrewLaunchSeat): ReviewAuthorsRequest => {
+      const reviewAuthors = Effect.fn("j5.a2a.crewLaunch.reviewAuthors")(function* (
+        seat: CrewLaunchSeat,
+      ) {
+        const members = [...(crew?.members ?? []), ...(crew?.replaced ?? [])];
         // A name the person renamed or removed on the card is dropped; with none left, the default.
         const named = seat.reviews?.filter(
           (name) =>
             seats.some((other) => other.name === name) ||
-            (crew?.members ?? []).some((member) => member.seatName === name),
+            members.some((member) => member.seatName === name),
         );
         const reviews = named === undefined || named.length === 0 ? undefined : named;
         const reviewed = (name: string) =>
@@ -717,16 +726,41 @@ export const layer = Layer.effect(
         const rosterSeats = seats.filter(
           (other) => reviewed(other.name) && (reviews !== undefined || !isReviewer(other)),
         );
-        const authors = [...(crew?.members ?? []), ...(crew?.replaced ?? [])].filter((member) =>
-          reviewed(member.seatName),
-        );
-        const remoteModels = authors.flatMap((member) =>
-          member.host === undefined
-            ? []
-            : [
-                crewSeatHostView({ ...member, host: member.host }, null).shell?.modelSelection
-                  .model,
-              ],
+        const authors = members.filter((member) => reviewed(member.seatName));
+        const remote = yield* Effect.forEach(
+          authors.flatMap(({ host, threadId }) => (host === undefined ? [] : [{ host, threadId }])),
+          ({ host, threadId }) =>
+            Effect.gen(function* () {
+              const unknown = { models: [], partlyUnknown: true };
+              const captain = origin.captain;
+              if (!crew || !captain || Option.isNone(peerClient) || Option.isNone(environment))
+                return unknown;
+              // The last shell cannot tell us its assignment, past runs or delegates.
+              return yield* callCrewSeat({
+                environmentId: host.environmentId,
+                action: "authors",
+                request: {
+                  thread_id: threadId,
+                  crew_instance_id: crew.id,
+                  skip_reviewer: reviews === undefined,
+                } satisfies typeof CrewSeatAuthorsRequest.Type,
+                sender: {
+                  environmentId: yield* environment.value.getEnvironmentId,
+                  threadId: captain.thread.id,
+                  title: captain.thread.title,
+                },
+                limits: {
+                  runtimeMode: limit?.runtimeMode ?? captain.thread.runtimeMode,
+                  interactionMode: captain.thread.interactionMode,
+                },
+                success: CrewSeatAuthorsResult,
+              }).pipe(
+                Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
+                Effect.timeout("5 seconds"),
+                Effect.orElseSucceed(() => unknown),
+              );
+            }),
+          { concurrency: 8 },
         );
         return {
           threads: authors
@@ -737,14 +771,15 @@ export const layer = Layer.effect(
             })),
           models: [
             ...(origin.reviewAuthorModels ?? []),
-            ...remoteModels.flatMap((model) => model ?? []),
+            ...remote.flatMap(({ models }) => models),
             ...rosterSeats.flatMap((other) => resolved.get(other.name)?.modelSelection.model ?? []),
           ],
           partlyUnknown:
-            remoteModels.includes(undefined) ||
+            origin.reviewAuthorsPartlyUnknown === true ||
+            remote.some(({ partlyUnknown }) => partlyUnknown) ||
             rosterSeats.some((other) => !resolved.has(other.name)),
-        };
-      };
+        } satisfies ReviewAuthorsRequest;
+      });
       // `custom` seats run on whatever the project's lists of models and reasoning levels for
       // custom members allow. A persona seat that keeps its persona's own model and level is not
       // custom and skips the lists.
@@ -814,11 +849,9 @@ export const layer = Layer.effect(
             blockCode: error.code,
             escalationId: error.escalationId,
           });
+        const review = isReviewer(seat) ? yield* reviewAuthors(seat) : undefined;
         if (seat.host !== undefined && origin.captain !== undefined) {
-          resolved.set(
-            seat.name,
-            yield* previewRemoteSeat(origin.captain, seat, pick, reviewAuthors(seat)),
-          );
+          resolved.set(seat.name, yield* previewRemoteSeat(origin.captain, seat, pick, review));
           continue;
         }
         if (agentId === null) {
@@ -892,7 +925,7 @@ export const layer = Layer.effect(
               projectId: origin.projectId,
               runtimeMode: seat.runtimeMode,
               eligible,
-              ...(isReviewer(seat) ? { reviewAuthors: reviewAuthors(seat) } : {}),
+              reviewAuthors: review,
               // A card the person previews shows the refusal to them, so only the Captain's
               // own pick escalates.
               escalateFor: agentPick ? origin.escalateFor : undefined,
@@ -986,13 +1019,14 @@ export const layer = Layer.effect(
             );
           const definitionDigest = yield* agents.snapshot(definition);
           // The person chose this model on the card, so it is noted, never reordered.
-          const reviewIndependence = isReviewer(seat)
-            ? reviewIndependenceOf(
-                yield* resolveReviewAuthors(reviewAuthors(seat)),
-                modelSelection.model,
-                "person",
-              )
-            : undefined;
+          const reviewIndependence =
+            review !== undefined
+              ? reviewIndependenceOf(
+                  yield* resolveReviewAuthors(review),
+                  modelSelection.model,
+                  "person",
+                )
+              : undefined;
           return {
             personaId: agentId,
             definitionVersion: definition.version,
@@ -1129,7 +1163,7 @@ export const layer = Layer.effect(
       origin: CrewSeatOrigin,
       seats: ReadonlyArray<CrewLaunchSeat>,
       pick: CrewSeatPick,
-      crew: Pick<AgentCrewInstance, "members" | "replaced"> | null = null,
+      crew: CrewAuthors | null = null,
     ) =>
       resolveSeatsWithPick(origin, seats, pick, crew).pipe(
         Effect.provideService(CrewMemberModels, memberModels),
@@ -1141,7 +1175,7 @@ export const layer = Layer.effect(
       captain: CrewCaptain,
       seats: ReadonlyArray<CrewLaunchSeat>,
       pick: CrewSeatPick,
-      crew: Pick<AgentCrewInstance, "members" | "replaced"> | null = null,
+      crew: CrewAuthors | null = null,
     ) => resolveSeatsFrom(originOf(captain), seats, pick, crew);
 
     /** A seat let past its limit once spends that allowance as it launches. */
@@ -1773,7 +1807,7 @@ export const layer = Layer.effect(
       captain: CrewCaptain,
       seat: CrewLaunchSeat,
       pick: CrewSeatPick,
-      review: ReviewAuthorsRequest,
+      review: ReviewAuthorsRequest | undefined,
     ): Effect.fn.Return<ResolvedCrewLaunchSeat, CrewLaunchError> {
       const host = seat.host!;
       // Each refusal names its own next step; only a persona's own refusal (`blockCode`) keeps the
@@ -1844,12 +1878,12 @@ export const layer = Layer.effect(
       );
       // A reviewer's authors are this Crew's seats here; their models go in their place.
       const authors =
-        definition?.independentReviewer === true
+        review !== undefined
           ? yield* resolveReviewAuthors(review).pipe(
               Effect.provideService(ThreadManagementService, threadManagement),
               Effect.mapError((error) => refuse(error.message, retry)),
             )
-          : { models: [] };
+          : { models: [], partlyUnknown: false };
       const here = yield* environment.value.getEnvironmentId;
       const request = {
         captain: {
@@ -1882,6 +1916,7 @@ export const layer = Layer.effect(
           ...(access.sandbox === undefined ? {} : { sandbox: access.sandbox }),
         },
         review_author_models: authors.models,
+        ...(authors.partlyUnknown ? { review_authors_partly_unknown: true } : {}),
       } satisfies CrewSeatPreviewRequest;
       const launched = yield* linked(
         callCrewSeat({
@@ -2054,6 +2089,7 @@ export const layer = Layer.effect(
             input.definition === undefined ? [] : [[input.definition.id, input.definition]],
           ),
           reviewAuthorModels: input.reviewAuthorModels,
+          reviewAuthorsPartlyUnknown: input.reviewAuthorsPartlyUnknown,
         },
         [input.seat],
         input.pick,
