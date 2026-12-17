@@ -142,6 +142,10 @@ describe("J5 orchestration instructions", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "proposed with `j5_propose_crew`");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Use `j5_list_participants`");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "otherwise they queue for its next turn");
+    assert.include(
+      J5_ORCHESTRATION_INSTRUCTIONS,
+      "one ask reaches all of them and the first reply closes it",
+    );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "later work owed by an existing participant");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "expect_reply=true");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "which opens an Exchange");
