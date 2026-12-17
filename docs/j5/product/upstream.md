@@ -521,7 +521,7 @@ Recorded in `FORK.md` cases 69 to 73, 78 to 80, and 135, and in the fork cases `
 **Consequences:**
 
 - **Every bare `j5 pair` stops working,** including upstream's documented usage and the habit agents learned from it. J5's live-test rig and AGENTS.md pass a person.
-- **Three upstream files carry the flag, the check or the hint:** `apps/server/src/cli/pair.ts`, `cli/auth.ts` for `auth pairing create`, and `cli/up.ts`, whose next step says `j5 pair --person "<your name>"`, or `--email` with an account, since v0.1.7. Each advance checks whether upstream changed either command's flags, or added a place that tells a person to pair.
+- **Pairing instructions distinguish first setup from another device:** an unnamed first Owner opens the startup URL or desktop app and sets a name. Named Owners use `j5 pair --person "<your name>"`, or `j5 pair --email "<your account email>"` with an account. Each advance checks whether upstream changed either command's flags, or added a place that tells a person to pair.
 - **Another person can no longer be paired from the terminal.** They are invited, or let in from the waiting room, once the server has joined a J5 Connect ([J5 Connect](features/j5-connect.md)).
 
 **Decided:** Jackson, 2026-10-16 ([people and access session](../worklog/2026-10-16-people-and-access-session.md)); links for people retired, so the CLI pairs only an Owner's own device, Jackson, 2026-11-28 ([J5 Connect design sessions](../worklog/2026-11-26-j5-connect-design-sessions.md)). A bare link's device being the first owner's, with nothing to choose, was the Eng Lead's call, approved by Jackson on 2026-11-29 once only the server's machine can make such a link (People and access AC5).

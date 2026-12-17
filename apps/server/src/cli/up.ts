@@ -10,6 +10,7 @@ import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
 import packageJson from "../../package.json" with { type: "json" };
+import { withFirstOwnerPairingGuidance } from "../j5/cli/pairingHints.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BootService from "../cloud/bootService.ts";
 import * as CliState from "../cloud/CliState.ts";
@@ -208,7 +209,9 @@ const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints
     // J5 (register D36): `j5 pair` names the Owner a device is for.
     ...(routes.lan
       ? [
-          `Run \`${ownerPairingCommand(hints.pair)}\`, or \`--email "<your account email>"\` with a J5 Connect account. Use the code on your other device.`,
+          withFirstOwnerPairingGuidance(
+            `Run \`${ownerPairingCommand(hints.pair)}\`, or \`${hints.pair} --email "<your account email>"\` with a J5 Connect account. Use the code on your other device.`,
+          ),
         ]
       : []),
     ...(routes.connect || routes.lan
