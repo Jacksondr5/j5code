@@ -4053,8 +4053,8 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  // regression: #24115 a refusal fallback moved Claude's session to another model but not the thread
-  it.effect("moves the thread to the model a session refusal fallback switched to", () =>
+  // regression: #24115 a refusal fallback or organization restriction moved Claude's session but not the thread
+  it.effect("moves the thread to the model Claude Code switched the session to", () =>
     Effect.gen(function* () {
       const opus: ModelSelection = {
         instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -4114,6 +4114,31 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       yield* h.finishTurn();
       assert.deepEqual(modelUpdates().at(-1)?.previousModelSelection, sonnet);
       assert.deepEqual(modelUpdates().at(-1)?.modelSelection, fallback);
+
+      const fable: ModelSelection = { ...opus, model: "claude-fable-5-2" };
+      const restricted = yield* makeClaudeHarness({ modelSelection: fable });
+      yield* restricted.startTurn("Request 1");
+      yield* restricted.claude.emitAll([
+        F.informational("A warning that names no model."),
+        F.raw({
+          type: "system",
+          subtype: "informational",
+          level: "warning",
+          content: `Model "${fable.model}" is restricted by your organization's settings. Using ${opus.model} instead.`,
+          model_restriction: {
+            requested_model: fable.model,
+            effective_model: opus.model,
+            at: "start",
+          },
+        }),
+      ]);
+      yield* restricted.finishTurn();
+      assert.deepEqual(
+        restricted.harness
+          .eventsOf("app_thread.model_selection.updated")
+          .map((event) => [event.previousModelSelection, event.modelSelection]),
+        [[fable, opus]],
+      );
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

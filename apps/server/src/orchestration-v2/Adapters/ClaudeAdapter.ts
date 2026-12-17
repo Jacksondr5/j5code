@@ -4202,6 +4202,10 @@ const decodeClaudeCompactSettings = Schema.decodeUnknownOption(
   ),
 );
 const decodeClaudeCompactWindow = Schema.decodeUnknownOption(Schema.Int);
+// Claude Code names the model it runs instead when the organization restricts the one asked for.
+const decodeClaudeModelRestriction = Schema.decodeUnknownOption(
+  Schema.Struct({ model_restriction: Schema.Struct({ effective_model: Schema.String }) }),
+);
 // Claude Code reads token-count env values like "400k" or "1M": trimmed, optional k/m multiplier.
 const parseClaudeEnvTokenCount = (value: string) => {
   const trimmed = value.trim();
@@ -13165,13 +13169,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ) {
               return;
             }
-            // "local" covers a subagent or side question; absent (older CLIs) means "session".
-            if (message.subtype === "model_refusal_fallback" && message.scope !== "local") {
+            const sessionModel =
+              message.subtype === "model_refusal_fallback"
+                ? // "local" covers a subagent or side question; absent (older CLIs) means "session".
+                  message.scope === "local"
+                  ? undefined
+                  : message.fallback_model
+                : Option.getOrUndefined(decodeClaudeModelRestriction(message))?.model_restriction
+                    .effective_model;
+            if (sessionModel !== undefined) {
               const catalog = yield* routedCatalogFor(liveQuery);
               const previousModelSelection = liveQuery.selection.modelSelection;
               const modelSelection = {
                 ...previousModelSelection,
-                model: resolveClaudeModelSlug(catalog, message.fallback_model),
+                model: resolveClaudeModelSlug(catalog, sessionModel),
               };
               if (modelSelection.model !== previousModelSelection.model) {
                 liveQuery.selection = compileClaudeModelSelection(modelSelection, catalog);
