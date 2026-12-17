@@ -4091,13 +4091,16 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
         },
       ]);
 
-      // The next turn already runs on the fallback; picking the original model again switches back.
+      // The next turn applies the fallback's settings; picking the original model again switches back.
       yield* h.startTurn("Request 2", { modelSelection: fallback });
       yield* h.finishTurn();
-      assert.deepEqual(h.claude.selectionWrites(), []);
+      assert.deepEqual(h.claude.selectionWrites(), [
+        { model: fallback.model },
+        { effortLevel: "high", fastMode: false, ultracode: null },
+      ]);
       const fastOff: ModelSelection = { ...opus, options: [{ id: "fastMode", value: false }] };
       yield* h.startTurn("Request 3", { modelSelection: fastOff });
-      assert.deepEqual(h.claude.selectionWrites()[0], { model: opus.model });
+      assert.deepEqual(h.claude.selectionWrites()[2], { model: opus.model });
       yield* h.claude.emitAndWait(refusalFallback("session"));
       yield* h.finishTurn();
       assert.deepEqual(modelUpdates().at(-1)?.previousModelSelection, fastOff);

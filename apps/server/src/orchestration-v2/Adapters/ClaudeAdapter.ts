@@ -13185,7 +13185,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 model: resolveClaudeModelSlug(catalog, sessionModel),
               };
               if (modelSelection.model !== previousModelSelection.model) {
-                liveQuery.selection = compileClaudeModelSelection(modelSelection, catalog);
+                // Claude Code kept the session's other settings, so the next turn applies the whole selection.
+                liveQuery.selection = {
+                  ...compileClaudeModelSelection(modelSelection, catalog),
+                  queryIdentity: "",
+                };
                 yield* emitProviderEvent({
                   type: "app_thread.model_selection.updated",
                   runId: context.input.runId,
