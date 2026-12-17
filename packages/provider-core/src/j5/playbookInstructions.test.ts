@@ -18,22 +18,21 @@ it("puts playbook discovery and disambiguation before staffing in the first prov
 it("gives the owner a way to choose, staff, change, and finish a run", () => {
   for (const guidance of [
     "only if the configured task prompt names it",
-    "Spawn that persona normally",
+    "Going back changes the step position and preserves the work already done",
+    "spawn that persona normally",
     "preserves the assignment's scope and approvals",
-    "Work directly on sequential work, use delegate_task",
-    "propose a Crew with j5_propose_crew",
-    "change arrangements mid-run and carry forward work already finished",
+    "directly, with delegate_task for independent assignments, or with a Crew from j5_propose_crew",
+    "change arrangements mid-run and carry forward finished work",
     "Only the owner advances",
-    "When personaRequestStatus is pending, personaRequestId identifies the grouped Inbox request for wider launches",
-    "still use an eligible matching holder or launch the persona on a route within your limits",
+    "When personaRequestStatus is pending (personaRequestId is the grouped Inbox request for wider launches)",
+    "use an eligible matching holder or a route within your limits",
     "wait for the server Owner's decision",
     "Revise the run copy with j5_playbook_revise only after the person asks or approves",
     "record why you skipped it",
-    "Stop other workers you assigned for the run with t3_thread_interrupt",
-    "task_cancel for delegated subagents",
+    "call j5_playbook_cancel first, then stop other workers you assigned for the run",
     "only after every required outcome and checkpoint is satisfied",
-    "Give the person the result, relevant verification, and remaining limitations",
-    "Report unresolved required work as a blocker",
+    "give the result, verification, and remaining limitations",
+    "report unresolved required work as a blocker",
   ]) {
     assert.include(PLAYBOOK_INSTRUCTIONS, guidance);
   }

@@ -113,14 +113,14 @@ describe("J5 orchestration instructions", () => {
       J5_ORCHESTRATION_INSTRUCTIONS,
       "When the person did not ask for one, choose from the work itself",
     );
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Work directly when delegation would not help");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "work directly when delegation would not help");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Use subagents when the work splits into independent assignments",
+      "use subagents when the work splits into independent assignments",
     );
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Use a Crew when the work needs workers who must respond to each other",
+      "use a Crew when the work needs workers who must respond to each other",
     );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "You may reassess in the middle of the work");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "do not restart completed work");
@@ -128,7 +128,6 @@ describe("J5 orchestration instructions", () => {
   });
 
   it("keeps j5_spawn_agent for a Peer Agent the person asked for", () => {
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "provider-native Subagent");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "your provider's native Subagent mechanism");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
@@ -138,14 +137,18 @@ describe("J5 orchestration instructions", () => {
       J5_ORCHESTRATION_INSTRUCTIONS,
       "When nobody asked for one, it is not a way to get help with your own work",
     );
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "what should come back in that brief");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "say what should come back in its brief");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "A Crew is a group of Peer Agents");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Use `j5_propose_crew`");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "proposed with `j5_propose_crew`");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Use `j5_list_participants`");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "otherwise they queue for its next turn");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "later work owed by an existing participant");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "expect_reply=true");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "open an Exchange");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "continue with other work");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "which opens an Exchange");
+    assert.include(
+      J5_ORCHESTRATION_INSTRUCTIONS,
+      "Continue with other work while a reply is pending",
+    );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "`delegate_task` with persona=ID");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "`@persona:ID`");
     // Upstream's raw thread tools stay hidden, so its guidance for them is not ported.
@@ -268,27 +271,16 @@ describe("J5 orchestration instructions", () => {
     assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "`list_agents`");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "run with full access on a roster the user approves and with your own access otherwise",
-    );
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "`model_selection` (instanceId, model, options)");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "`runtime_mode`");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Saved personas use their own configuration");
-    assert.include(
-      J5_ORCHESTRATION_INSTRUCTIONS,
-      "resolved provider, model, reasoning, and access",
+      "The user approves, edits, or declines the roster in your thread",
     );
     // Approval creates seats; members start on their first assignment and are reused.
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "send each member its first assignment");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Reuse finished members for follow-up work");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Captains of other crews");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Do not wait for an artifact");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Never wait on an artifact");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "`j5_request_crew_member`");
-    assert.include(
-      J5_ORCHESTRATION_INSTRUCTIONS,
-      "reason naming the concern and needed responsibility",
-    );
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "it needs no approval");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "otherwise they queue for its next turn");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "a reason naming the missing expertise");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "no approval needed");
   });
 
   it("has members run their own review loops and the Captain own the outcome", () => {
@@ -299,16 +291,16 @@ describe("J5 orchestration instructions", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "until no finding is unresolved");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "only for a review pass that names the commit or change it reviewed, a blocker that names what is needed, a disagreement the members could not settle, or its final result or step report",
+      "only with a review pass that names the commit or change it reviewed, a blocker that names what is needed, a disagreement the members could not settle, or its final result or step report",
     );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "no acknowledgments or progress updates");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "settle technical disagreements within the agreed scope yourself, and ask the user only when product intent or their judgment is needed",
+      "settle technical disagreements within the agreed scope yourself; ask the user only when product intent or their judgment is needed",
     );
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "ask with `j5_send_message` to the user with `expect_reply=true`, not a native question tool, so the request reaches their Inbox, state the disagreement, the options as a list and your recommendation, with a full link to each piece of evidence cited, and keep working on what does not depend on the answer",
+      "with `j5_send_message` and `expect_reply=true`, not a native question tool, so it reaches their Inbox, giving the disagreement, the options as a list, your recommendation, and a full link to each piece of evidence, and keep working on what does not depend on the answer",
     );
     assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "deliveryOutcome");
   });
@@ -325,6 +317,6 @@ describe("J5 orchestration instructions", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "outside the repository");
     // Handoffs are the one place j5_write_artifact appends instead of replacing; the model is told.
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Artifacts under `handoffs/` are versioned");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "rather than replacing it");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "write only the new version to the same path");
   });
 });
