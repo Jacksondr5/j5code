@@ -137,6 +137,7 @@ const resolveHints = Effect.fn("cli.up.resolve_hints")(function* (baseDir: Optio
   return {
     run: yield* command(""),
     pair: yield* command("pair"),
+    serviceStatus: yield* command("service status"),
     up: yield* command("up"),
     upNoLan: yield* command("up", ["--no-lan"]),
     connect: yield* command("connect"),
@@ -206,7 +207,7 @@ const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints
       ? ["On your other device, sign in to T3 Connect with the same account."]
       : []),
     // J5 (register D36): `j5 pair` names the Owner a device is for.
-    ...(routes.lan ? [withFirstOwnerPairingGuidance(hints.pair, hints.run)] : []),
+    ...(routes.lan ? [withFirstOwnerPairingGuidance(hints.pair, hints.serviceStatus)] : []),
     ...(routes.connect || routes.lan
       ? []
       : [
