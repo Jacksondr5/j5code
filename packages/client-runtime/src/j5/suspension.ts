@@ -192,12 +192,15 @@ export const suspendedNotice = (
           }),
         )
       : account === null
-        ? resolve(
-            msg("{server} couldn't confirm your account with its J5 Connect server, {host}.", {
-              server,
-              host,
-            }),
-          )
+        ? [
+            resolve(
+              msg("{server} couldn't confirm your account with its J5 Connect server, {host}.", {
+                server,
+                host,
+              }),
+            ),
+            ...(since === null ? [] : [notConfirmedLine(input, resolve)]),
+          ].join(" ")
         : since === null
           ? resolve(
               msg(
