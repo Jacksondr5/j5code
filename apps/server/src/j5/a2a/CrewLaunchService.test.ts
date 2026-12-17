@@ -4224,10 +4224,14 @@ it.effect("a seat added on another machine is reserved here and made there", () 
         workspace: { type: "worktree" as const, baseRef: "main" },
         host: sitter.host!,
       };
-      const encodeShell = Schema.encodeSync(
+      const encodeShell = Schema.encodeEffect(
         Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadShell)),
       );
-      const remoteMember = (seatName: string, model: string) => {
+
+      const remoteMember = Effect.fn("test.remoteMember")(function* (
+        seatName: string,
+        model: string,
+      ) {
         const threadId = ThreadId.make(`thread:${seatName}`);
         return {
           ...sitter,
@@ -4235,7 +4239,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
           threadId,
           participantId: participantIdForThread(threadId),
           hostFollow: {
-            shellJson: encodeShell({
+            shellJson: yield* encodeShell({
               ...agentThreadShell(threadId, "completed"),
               modelSelection: entry(model),
             }),
@@ -4247,20 +4251,20 @@ it.effect("a seat added on another machine is reserved here and made there", () 
             runOrdinal: 1,
           },
         };
-      };
+      });
       const review = {
         name: "review",
         agentId: reviewer.id,
         workspace: { type: "shared" as const },
         reason: "Reviews",
       };
-      const previous = remoteMember("previous", b);
+      const previous = yield* remoteMember("previous", b);
       const existing = {
         ...instance,
         members: [previous],
         replaced: [
           {
-            ...remoteMember("original", b),
+            ...(yield* remoteMember("original", b)),
             replacedBySeat: previous.seatName,
             replacedByParticipantId: previous.participantId,
             replacedAt: DateTime.formatIso(createdAt),
@@ -4290,7 +4294,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
         existing,
       );
       // The builder's shell shows A, its delegate ran B, and a native child hid its model.
-      const written = { ...instance, members: [remoteMember("remote-builder", a)] };
+      const written = { ...instance, members: [yield* remoteMember("remote-builder", a)] };
       const [history] = yield* launcher.resolveSeats(
         captain,
         [{ ...review, agentId: historyReviewer.id }],
@@ -4321,7 +4325,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
           sentUnknown: true,
         },
       );
-      const offline = { ...instance, members: [remoteMember("unreachable", b)] };
+      const offline = { ...instance, members: [yield* remoteMember("unreachable", b)] };
       const [chosen] = yield* launcher.resolveSeats(
         captain,
         [{ ...review, modelSelection: entry(b) }],
