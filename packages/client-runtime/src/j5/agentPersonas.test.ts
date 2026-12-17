@@ -18,6 +18,8 @@ import { agentPersonaMentionItems } from "./agentMentions.ts";
 
 import {
   prepareAgentPersonaImport,
+  personaCompactionFields,
+  validPersonaCompaction,
   importAgentPersonasWithConfirmation,
   agentPersonaDrift,
   agentPersonaFolderNudges,
@@ -1258,17 +1260,25 @@ it("edits and duplicates the complete ordered list without using the legacy summ
       options: [{ id: "fastMode", value: true }],
     },
   ] as const;
+  const providerOverrides = {
+    [ProviderInstanceId.make("remote")]: { autoCompactWindow: "", idleCompaction: "default" },
+  } as const;
   const row = presentAgentPersonaCatalog({
     personas: [
       {
         ...persona,
         imported: true,
         access: "read-only",
-        orderedEditable: { definitionDigest: "a".repeat(64), modelRoute: models },
+        orderedEditable: {
+          definitionDigest: "a".repeat(64),
+          modelRoute: models,
+          providerOverrides,
+        },
       },
     ],
   })[0]!;
   expect(row.edit?.modelRoute).toEqual(models);
+  expect(row.edit?.providerOverrides).toEqual(providerOverrides);
   const definition = {
     id: persona.personaId,
     version: 1,
@@ -1282,7 +1292,9 @@ it("edits and duplicates the complete ordered list without using the legacy summ
       { driver: ProviderDriverKind.make("codex"), model: "summary", reasoningEffort: "high" },
     ] as const,
     models,
+    providerOverrides,
   };
+  expect(agentPersonaDuplicateDraft(definition).providerOverrides).toEqual(providerOverrides);
   expect(agentPersonaDuplicateDraft(definition).modelRoute).toEqual(models);
 });
 
@@ -1301,6 +1313,15 @@ it("labels unique drivers without instance IDs and adds each model only once", (
     skills: [],
   };
   const missing = { instanceId: provider.instanceId, model: "missing" };
+  const fields = personaCompactionFields([provider]);
+  expect(fields).toHaveLength(1);
+  const field = fields[0]!;
+  expect(validPersonaCompaction(field.setWindow("10000"))).toBe(false);
+  const idle = field.selects[1]!.select("off");
+  const both = personaCompactionFields([provider], idle)[0]!.setWindow("");
+  expect(both).toEqual({ claudeAgent: { autoCompactWindow: "", idleCompaction: "off" } });
+  expect(personaCompactionFields([provider], both)[0]!.selects[0]!.select("inherit")).toEqual(idle);
+  expect(personaCompactionFields([provider], idle)[0]!.selects[1]!.select("inherit")).toEqual({});
   const single = agentPersonaModelChoices([provider], [missing]);
   expect(single.map(({ label }) => label)).toEqual([
     "Claude · a",

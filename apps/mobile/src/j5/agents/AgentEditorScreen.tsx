@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { validPersonaCompaction } from "@t3tools/client-runtime/j5/agentPersonas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
@@ -63,7 +64,7 @@ export function AgentEditorScreen() {
     };
   }, [props.environmentId, props.initial.personaId, read]);
   async function submit() {
-    if (saving || instructions === null) return;
+    if (saving || instructions === null || !validPersonaCompaction(draft.providerOverrides)) return;
     setSaving(true);
     setError(null);
     const result = await save({
@@ -148,6 +149,7 @@ export function AgentEditorScreen() {
           instructions === null ||
           !instructions.trim() ||
           !draft.displayName.trim() ||
+          !validPersonaCompaction(draft.providerOverrides) ||
           !draft.description.trim()
         }
         onPress={() => void submit()}

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AGENT_PERSONA_POLICY_OPTIONS,
+  personaCompactionFields,
   agentPersonaModelChoiceId,
   nextAgentPersonaModelChoice,
   agentPersonaEntryReasoning,
@@ -11,10 +12,16 @@ import {
   agentPersonaPolicyNote,
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agentPersonas";
-import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import type {
+  AgentPersonaProviderOverrides,
+  AgentPersonaAccess,
+  AgentPersonaModelEntry,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 
+import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Switch } from "../../components/ui/switch";
 import {
@@ -42,6 +49,7 @@ import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 export interface AgentRoutePolicyValue {
   readonly access: AgentPersonaAccess;
   readonly modelRoute: ReadonlyArray<AgentPersonaModelEntry>;
+  readonly providerOverrides?: AgentPersonaProviderOverrides | undefined;
   readonly independentReviewer?: boolean | undefined;
 }
 
@@ -290,6 +298,61 @@ export function AgentRoutePolicyFields(props: {
       <p className="text-xs text-muted-foreground">
         <T>Model availability and access level support are checked for each launch.</T>
       </p>
+      {personaCompactionFields(providers ?? [], value.providerOverrides, messages).map((field) => (
+        <fieldset key={field.instanceId} className="grid gap-3 rounded-lg border p-3 text-sm">
+          <legend className="px-1 font-medium">{field.label}</legend>
+          {field.selects.map((control, index) => (
+            <div key={control.label} className="grid gap-1.5">
+              <span>{control.label}</span>
+              <Select
+                value={control.selected.id}
+                disabled={disabled}
+                onValueChange={(id) => {
+                  if (id) props.onChange({ ...value, providerOverrides: control.select(id) });
+                }}
+              >
+                <SelectTrigger className="min-w-0 w-full" aria-label={control.label}>
+                  <SelectValue>{control.selected.title}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  {control.options.map((option) => (
+                    <SelectItem key={option.id} value={option.id}>
+                      {option.title}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+              {index === 0 && field.autoCompactWindow !== undefined ? (
+                <>
+                  <Input
+                    aria-label={field.windowLabel}
+                    inputMode="numeric"
+                    disabled={disabled}
+                    value={field.autoCompactWindow}
+                    aria-invalid={field.invalid}
+                    placeholder={field.placeholder}
+                    onChange={(event) =>
+                      props.onChange({
+                        ...value,
+                        providerOverrides: field.setWindow(event.target.value),
+                      })
+                    }
+                  />
+                  <span
+                    className={
+                      field.invalid
+                        ? "text-xs text-destructive-foreground"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {field.hint}
+                  </span>
+                </>
+              ) : null}
+            </div>
+          ))}
+        </fieldset>
+      ))}
       <label className="flex items-start justify-between gap-3 text-sm">
         <span className="grid gap-0.5">
           <span>

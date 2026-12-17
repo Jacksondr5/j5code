@@ -85,7 +85,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   ProviderInteractionMode,
-  resolveIdleCompaction,
+  resolvePersonaIdleCompaction,
   RuntimeMode,
 } from "@t3tools/contracts";
 import {
@@ -2691,9 +2691,10 @@ export default function ChatView(props: ChatViewProps) {
     activeContextWindow &&
     pendingHandoff === null &&
     !freshSessionPending &&
-    resolveIdleCompaction(
+    resolvePersonaIdleCompaction(
       settings,
       activeProviderInstanceId ?? ProviderInstanceId.make("claudeAgent"),
+      serverProjection?.thread.agentPersonaAssignment,
     ) !== "off" &&
     !resumeCompactionPermanentlyDismissed &&
     !nativeResumeCompactionDismissed &&

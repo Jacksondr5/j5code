@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AGENT_PERSONA_POLICY_OPTIONS,
+  personaCompactionFields,
   agentPersonaModelChoiceId,
   nextAgentPersonaModelChoice,
   agentPersonaEntryReasoning,
@@ -11,7 +12,12 @@ import {
   agentPersonaPolicyNote,
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agentPersonas";
-import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import type {
+  AgentPersonaProviderOverrides,
+  AgentPersonaAccess,
+  AgentPersonaModelEntry,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
@@ -22,11 +28,12 @@ import { SettingsSwitchRow } from "../../features/settings/components/SettingsSw
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
-import { FormSelectRow } from "./PersonaFormRows";
+import { FormTextRow, FormSelectRow } from "./PersonaFormRows";
 
 export interface AgentRoutePolicyValue {
   readonly access: AgentPersonaAccess;
   readonly modelRoute: ReadonlyArray<AgentPersonaModelEntry>;
+  readonly providerOverrides?: AgentPersonaProviderOverrides | undefined;
   readonly independentReviewer?: boolean | undefined;
 }
 
@@ -209,6 +216,42 @@ export function AgentRoutePolicyFields(props: {
           }}
         />
       </SettingsSection>
+      {personaCompactionFields(providers ?? [], value.providerOverrides, resolve).map((field) => (
+        <SettingsSection
+          key={field.instanceId}
+          title={field.label}
+          footer={field.autoCompactWindow === undefined ? undefined : field.hint}
+        >
+          {field.selects.map((control, index) => (
+            <View key={control.label}>
+              <FormSelectRow
+                label={control.label}
+                borderTop={index > 0}
+                value={control.selected.title}
+                actions={control.options.map((option) => ({
+                  ...option,
+                  state: option.id === control.selected.id ? "on" : "off",
+                }))}
+                onSelect={(id) =>
+                  props.onChange({ ...value, providerOverrides: control.select(id) })
+                }
+              />
+              {index === 0 && field.autoCompactWindow !== undefined ? (
+                <FormTextRow
+                  borderTop
+                  label={field.windowLabel}
+                  keyboardType="number-pad"
+                  value={field.autoCompactWindow}
+                  placeholder={field.placeholder}
+                  onChangeText={(text) =>
+                    props.onChange({ ...value, providerOverrides: field.setWindow(text) })
+                  }
+                />
+              ) : null}
+            </View>
+          ))}
+        </SettingsSection>
+      ))}
       <SettingsSection>
         <SettingsSwitchRow
           label={gt("Independent reviewer")}

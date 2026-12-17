@@ -1,8 +1,14 @@
+import { idleCompactionModeLabel } from "../contractLabels.ts";
+import { resolveProviderInstanceDisplayName } from "../state/providerInstanceDisplay.ts";
 import * as Schema from "effect/Schema";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import {
   AgentPersonaImportConflictError,
+  AgentPersonaProviderOverrides,
+  type AgentPersonaClaudeCompaction,
+  IDLE_COMPACTION_MODES,
+  ProviderInstanceId,
   agentPersonaReasoningDescriptor,
   isAgentPersonaAuthorityPolicy,
   isAgentPersonaDefinitionFile,
@@ -183,6 +189,7 @@ export function presentAgentPersonaCatalog(
               description: persona.description,
               access: persona.access,
               modelRoute: editable.modelRoute,
+              providerOverrides: editable.providerOverrides,
               independentReviewer: persona.independentReviewer === true,
             }
           : null,
@@ -666,6 +673,85 @@ export function agentPersonaPolicyNote(
       );
 }
 
+const validOverrides = Schema.is(AgentPersonaProviderOverrides);
+export const validPersonaCompaction = (overrides: AgentPersonaProviderOverrides | undefined) =>
+  overrides === undefined || validOverrides(overrides);
+
+export function personaCompactionFields(
+  providers: ReadonlyArray<ServerProvider>,
+  overrides: AgentPersonaProviderOverrides = {},
+  resolve: MFunctionType = mFallback,
+) {
+  const instances = new Map(
+    providers
+      .filter((p) => p.driver === "claudeAgent")
+      .map((p) => [p.instanceId, resolveProviderInstanceDisplayName(p)]),
+  );
+  // Keep a copied persona's other instances editable even when this machine doesn't have them.
+  for (const key of Object.keys(overrides)) {
+    const id = ProviderInstanceId.make(key);
+    if (!providers.some((provider) => provider.instanceId === id)) instances.set(id, id);
+  }
+  const inherit = { id: "inherit", title: resolve(msg("Use provider setting")) };
+  const modes = [
+    inherit,
+    { id: "default", title: resolve(msg("Use global default")) },
+    ...IDLE_COMPACTION_MODES.map(({ value }) => ({
+      id: value,
+      title: idleCompactionModeLabel(value, resolve),
+    })),
+  ] as const;
+  return Array.from(instances, ([instanceId, label]) => {
+    const { autoCompactWindow, idleCompaction } = overrides[instanceId] ?? {};
+    const update = (
+      window: string | undefined,
+      idle: AgentPersonaClaudeCompaction["idleCompaction"],
+    ): AgentPersonaProviderOverrides => {
+      const { [instanceId]: _previous, ...others } = overrides;
+      if (window === undefined && idle === undefined) return others;
+      return {
+        ...others,
+        [instanceId]: {
+          ...(window === undefined ? {} : { autoCompactWindow: window }),
+          ...(idle === undefined ? {} : { idleCompaction: idle }),
+        },
+      };
+    };
+    const windowOptions = [inherit, { id: "persona", title: resolve(msg("Set for this persona")) }];
+    return {
+      instanceId,
+      label,
+      autoCompactWindow,
+      windowLabel: resolve(msg("Token limit")),
+      placeholder: resolve(msg("Claude's default")),
+      hint: resolve(msg("Enter 100,000 to 1,000,000 tokens or leave blank for Claude's default.")),
+      invalid: !validPersonaCompaction({ [instanceId]: overrides[instanceId] ?? {} }),
+      setWindow: (window: string) => update(window.trim(), idleCompaction),
+      selects: [
+        {
+          label: resolve(msg("Auto-compact after")),
+          options: windowOptions,
+          selected: autoCompactWindow === undefined ? inherit : windowOptions[1]!,
+          select: (id: string) =>
+            update(id === "inherit" ? undefined : (autoCompactWindow ?? ""), idleCompaction),
+        },
+        {
+          label: resolve(msg("Compact idle threads")),
+          options: modes,
+          selected: modes.find((option) => option.id === idleCompaction) ?? inherit,
+          select: (id: string) =>
+            update(
+              autoCompactWindow,
+              id === "default"
+                ? "default"
+                : IDLE_COMPACTION_MODES.find(({ value }) => value === id)?.value,
+            ),
+        },
+      ],
+    };
+  });
+}
+
 export interface AgentPersonaCreateDraft {
   readonly displayName: string;
   readonly id: string;
@@ -674,6 +760,7 @@ export interface AgentPersonaCreateDraft {
   readonly access: AgentPersonaAccess;
   readonly modelRoute: ReadonlyArray<AgentPersonaModelEntry>;
   readonly independentReviewer: boolean;
+  readonly providerOverrides?: AgentPersonaProviderOverrides | undefined;
 }
 
 /** Prefill the create dialog from any listed agent; the copy gets its own name and ID. */
@@ -694,6 +781,7 @@ export function agentPersonaDuplicateDraft(
     instructions: definition.instructions,
     access,
     modelRoute: definition.models ?? definition.modelRoute,
+    providerOverrides: definition.providerOverrides,
     independentReviewer: definition.independentReviewer === true,
   };
 }
