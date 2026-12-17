@@ -319,6 +319,15 @@ export function resolveClaudeReportedModelSlug(
   );
 }
 
+/** The catalog model Claude Code names when it switches a session's model; undefined when the catalog lacks it. */
+export function resolveClaudeSwitchedModelSlug(
+  catalog: ClaudeModelCatalog,
+  reported: string,
+): string | undefined {
+  const slug = resolveClaudeReportedModelSlug(catalog, stripClaudeContextWindowSuffix(reported));
+  return resolveClaudeCatalogModel(catalog, slug)?.model.slug;
+}
+
 export function getClaudeCatalogModelCapabilities(
   catalog: ClaudeModelCatalog,
   slugOrAlias: string | null | undefined,

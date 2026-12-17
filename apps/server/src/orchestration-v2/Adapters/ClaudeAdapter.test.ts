@@ -4121,19 +4121,22 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
       const fable: ModelSelection = { ...opus, model: "claude-fable-5-2" };
       const restricted = yield* makeClaudeHarness({ modelSelection: fable });
       yield* restricted.startTurn("Request 1");
-      yield* restricted.claude.emitAll([
-        F.informational("A warning that names no model."),
+      const restriction = (requested: string, effective: string) =>
         F.raw({
           type: "system",
           subtype: "informational",
           level: "warning",
-          content: `Model "${fable.model}" is restricted by your organization's settings. Using ${opus.model} instead.`,
+          content: `Model "${requested}" is restricted by your organization's settings. Using ${effective} instead.`,
           model_restriction: {
-            requested_model: fable.model,
-            effective_model: opus.model,
+            requested_model: requested,
+            effective_model: effective,
             at: "start",
           },
-        }),
+        });
+      yield* restricted.claude.emitAll([
+        F.informational("A warning that names no model."),
+        restriction("claude-sonnet-4-6", "claude-opus-4-8"),
+        restriction(fable.model, opus.model),
       ]);
       yield* restricted.finishTurn();
       assert.deepEqual(
