@@ -36,6 +36,7 @@ import { PeerLinks } from "../../peer/PeerLinks.ts";
 import { PeerMcpClient } from "../../peer/PeerMcpClient.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
 import { ownPeerCapabilities } from "./peerProtocol.ts";
+import { findPeerRoute } from "./peerCounterparty.ts";
 import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import {
   OrchestratorDispatchError,
@@ -2316,7 +2317,13 @@ it.effect("the roster card reaches linked seats without peer services on the soc
       decision: "approve",
       approvalToken: preview.approvalToken,
     });
-    assert.deepStrictEqual(approved.instance?.members[0]?.host, host);
+    const member = approved.instance!.members[0]!;
+    assert.deepStrictEqual(member.host, host);
+    const route = yield* findPeerRoute(
+      Context.get(server, SqlClient.SqlClient),
+      member.participantId,
+    );
+    assert.equal(route?.environmentId, environmentId);
   }).pipe(Effect.scoped),
 );
 

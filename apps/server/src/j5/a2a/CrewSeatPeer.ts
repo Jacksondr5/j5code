@@ -38,6 +38,17 @@ import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
  * the tool list stays small, and is decoded per action.
  */
 export const CREW_SEAT_TOOL = "j5_crew_seat";
+
+// The server builds the Crew services with these. A socket invoking them has no peer client.
+export const crewSeatPeerServices = Effect.gen(function* () {
+  return {
+    peerClient: yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient),
+    links: yield* Effect.serviceOption(PeerLinks.PeerLinks),
+    peers: yield* Effect.serviceOption(PeerRegistryService),
+    environment: yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment),
+  };
+});
+
 export const CrewSeatAction = Schema.Literals([
   "launch",
   "preview",

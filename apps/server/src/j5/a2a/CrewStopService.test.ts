@@ -373,7 +373,7 @@ it.effect("stops a seat on another machine there, and owes the stop while it doe
     const answer = { next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure> };
     const database = NodeSqliteClient.layer({ filename: ":memory:" });
     const layer = crewStopLayer.pipe(
-      Layer.provideMerge(
+      Layer.provide(
         Layer.mergeAll(
           Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
           Layer.mock(A2AArchiveFacts)({}),
