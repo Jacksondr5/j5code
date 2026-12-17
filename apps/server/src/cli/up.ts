@@ -1,5 +1,4 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { ownerPairingCommand } from "@t3tools/shared/j5/pairingCommand";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -209,9 +208,7 @@ const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints
     // J5 (register D36): `j5 pair` names the Owner a device is for.
     ...(routes.lan
       ? [
-          withFirstOwnerPairingGuidance(
-            `Run \`${ownerPairingCommand(hints.pair)}\`, or \`${hints.pair} --email "<your account email>"\` with a J5 Connect account. Use the code on your other device.`,
-          ),
+          withFirstOwnerPairingGuidance(hints.pair, hints.run),
         ]
       : []),
     ...(routes.connect || routes.lan
