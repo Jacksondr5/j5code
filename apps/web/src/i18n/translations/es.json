@@ -13586,9 +13586,17 @@
   "5fb4503cda004688": "No hay Guiones que coincidan.",
   "f779a72ee1ea05e0": "Elige un proyecto para ver sus Guiones.",
   "4afec7c7ad25bb11": "No se encontraron Perfiles de agente disponibles.",
-  "f87fe73c9695b6d4": "Si el primer propietario aún no tiene nombre, abre la URL de inicio o la app de escritorio para establecer tu nombre.",
-  "fe23a9bf277feecf": [
-    "¿Ya tienes un nombre aquí? Ejecuta ",
+  "18776dddf0760f10": [
+    "¿Es la primera vez que usas J5 Code? Abre el enlace que imprime ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " en tu ordenador e introduce tu nombre cuando se te pida, o usa la aplicación de escritorio."
+  ],
+  "43b5f49469d9d47d": [
+    "Para conectar este navegador, ejecuta ",
     {
       "t": "span",
       "i": 1,
@@ -13598,7 +13606,7 @@
         "v": "v"
       }
     },
-    ", o ",
+    " en un terminal de ese ordenador, con el nombre que introdujiste. Si usas J5 Connect, ejecuta ",
     {
       "t": "span",
       "i": 3,
@@ -13608,8 +13616,9 @@
         "v": "v"
       }
     },
-    " si tienes una cuenta de J5 Connect."
+    " con tu correo de inicio de sesión en su lugar."
   ],
+  "f36f7b3101ec0a4e": "Elige «Añadir enlace de emparejamiento» abajo y luego «Añadir entorno». Pega la URL de emparejamiento que se imprime en «Host».",
   "c9f87c8a36c158ab": "Capitán. {title}",
   "e54d1315437e2513": "Equipos",
   "4fdb7d341b668e25": "Aprobar automáticamente nuevos Equipos",
