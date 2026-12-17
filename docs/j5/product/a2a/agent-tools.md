@@ -230,18 +230,17 @@ Drafts a persona for an Owner to save ([Editing in conversation](../agent-person
 
 ### `j5_propose_crew`
 
-**Description (contract):** "Put members on a Crew, the second of the two ways to get help (the
-first is a subagent). Propose the crew you need for the brief you were given. Use it when the user
-asks for a crew, or when the work needs workers who must respond to each other, such as a builder
-and reviewers iterating on a change; independent assignments go to subagents instead. Mix saved
-personas and custom seats in the same roster: call j5_list_personas when choosing a saved persona,
-or leave persona unset for a custom seat with its own instructions (required) and the brief. Custom
-seats inherit your harness, model, and reasoning by default and, unless you set runtime_mode, run
-with full-access on a roster the user approves and with your own access when it is auto-approved; to
-choose different ones, set model_selection (instanceId, model, options) and/or runtime_mode using
-orchestrator_capabilities. A custom seat's model and reasoning level, yours included, must be ones
-the project's Models for custom members lists allow; an ineligible one is refused with the eligible
-ones. Saved personas are proposed with their own configuration; only the human may override their
+**Description (contract):** "Propose a Crew for your brief, the second of the two ways to get
+help (the first is a subagent). Use it when the user asks for a crew, or when workers must
+respond to each other, such as a builder and reviewers iterating on a change. Give independent
+assignments to subagents. Mix saved personas and custom seats. Call j5_list_personas to choose a
+saved persona. For a custom seat, omit persona and supply instructions. It gets the brief and
+inherits your harness, model and reasoning. Access defaults to full-access on a roster the user
+approves and your own access on auto-approval. Use orchestrator_capabilities to override
+model_selection (instanceId, model, options) or runtime_mode or both. The project's Models for
+custom members lists must allow each custom seat's model and reasoning level, yours included. A
+refusal lists eligible choices. Saved personas are proposed with their own configuration; only
+the human may override their
 runtime before approval. A persona seat marked independent_reviewer prefers a model none of the
 seats it reviews runs on: every seat that is not a reviewer, unless reviews names some. When a
 roster is auto-approved, no seat may have more access than you run with, and persona seats use only
@@ -422,7 +421,7 @@ stopping retires nothing.
 
 ### `j5_playbook_cancel`
 
-**Description (contract):** "Cancel your run and request Stop on its current holder when another agent holds it. The result records the Stop outcome. Stop other agents you assigned with t3_thread_interrupt (stop: true) or task_cancel for delegated tasks. Report any worker the platform could not stop. Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained."
+**Description (contract):** "Cancel your run and request Stop on its current holder when another agent holds it. The result records the Stop outcome. Stop other agents you assigned with t3_thread_interrupt (stop: true) or task_cancel for delegated tasks. Report any worker the platform could not stop. Use a fresh client_request_id per action. Reuse it only for exact retries. Active-run retries return current progress without moving. Completed or cancelled runs retain only start and finish retries."
 
 Cancellation preserves the run and its saved procedure in history.
 
