@@ -422,7 +422,7 @@ stopping retires nothing.
 
 ### `j5_playbook_cancel`
 
-**Description (contract):** "Cancel your run and request Stop on its current holder when another agent holds it. The result records the Stop outcome. Stop other agents you assigned with t3_thread_interrupt (stop: true) or task_cancel for delegated tasks. Report any worker the platform could not stop. Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained."
+**Description (contract):** "Cancel your run and request Stop on its current holder when another agent holds it. The result records the Stop outcome. Stop other agents you assigned with t3_thread_interrupt (stop: true) or task_cancel for delegated tasks. Report any worker the platform could not stop. Use a fresh client_request_id per action. Reuse it only for exact retries. Active-run retries return current progress without moving. Completed or cancelled runs retain only start and finish retries."
 
 Cancellation preserves the run and its saved procedure in history.
 
