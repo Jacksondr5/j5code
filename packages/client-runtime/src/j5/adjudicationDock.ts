@@ -1,4 +1,4 @@
-import type { ThreadCrewMembership } from "@t3tools/contracts/j5";
+import { PLAYBOOK_EXCHANGE_PREFIX, type ThreadCrewMembership } from "@t3tools/contracts/j5";
 
 interface AskLike {
   readonly exchangeId: string;
@@ -23,6 +23,7 @@ export const hasMoreThanExcerpt = (message: string): boolean =>
  * left behind for as long as the person's words are still in its box.
  */
 export function adjudicationAsks<Ask extends AskLike>(input: {
+  readonly includeOrdinaryAsks: boolean;
   readonly items: ReadonlyArray<Ask>;
   readonly refused: ReadonlyArray<Ask>;
   readonly threadId: string | null | undefined;
@@ -30,7 +31,10 @@ export function adjudicationAsks<Ask extends AskLike>(input: {
 }): ReadonlyArray<Ask> {
   if (input.threadId == null) return [];
   const open = input.items.filter(
-    (item) => item.status === "open" && item.senderThreadId === input.threadId,
+    (item) =>
+      item.status === "open" &&
+      item.senderThreadId === input.threadId &&
+      (input.includeOrdinaryAsks || item.exchangeId.startsWith(PLAYBOOK_EXCHANGE_PREFIX)),
   );
   const openIds = new Set(open.map((item) => item.exchangeId));
   const kept = input.refused.filter(
@@ -85,6 +89,6 @@ export const isAskAlreadyClosed = (error: unknown): boolean =>
   typeof error.code === "string" &&
   CLOSED_ASK_CODES.has(error.code);
 
-/** Only a Captain's asks are pinned in its thread; every other agent's ask stays in the Inbox. */
+/** Only a Captain pins ordinary asks alongside Playbook decisions. */
 export const commandsACrew = (membership: ThreadCrewMembership | undefined): boolean =>
   membership?.kind === "captain" && membership.crews.length > 0;

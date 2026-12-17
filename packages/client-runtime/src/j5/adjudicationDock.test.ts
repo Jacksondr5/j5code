@@ -26,7 +26,7 @@ const ask = (
 });
 
 it("pins only this thread's open asks, most urgent first, then oldest", () => {
-  const asks = adjudicationAsks({
+  const input = {
     items: [
       ask("later", { openedAt: "2026-10-27T10:05:00.000Z" }),
       ask("other-thread", { senderThreadId: "builder" }),
@@ -34,19 +34,25 @@ it("pins only this thread's open asks, most urgent first, then oldest", () => {
       ask("fyi", { urgency: "fyi", openedAt: "2026-10-27T09:00:00.000Z" }),
       ask("blocking", { urgency: "blocking", openedAt: "2026-10-27T11:00:00.000Z" }),
       ask("first"),
+      ask("exchange:j5-playbook:step"),
+      ask("exchange:j5-playbook:persona:review"),
+      ask("exchange:j5-playbook:elsewhere", { senderThreadId: "other" }),
     ],
     refused: [],
     threadId: "captain",
     hasWords: () => false,
-  });
-  expect(asks.map((item) => item.exchangeId)).toEqual(["blocking", "first", "later", "fyi"]);
-  expect(
-    adjudicationAsks({ items: [ask("first")], refused: [], threadId: null, hasWords: () => true }),
-  ).toEqual([]);
+  };
+  const pinned = (includeOrdinaryAsks: boolean) =>
+    adjudicationAsks({ ...input, includeOrdinaryAsks }).map((item) => item.exchangeId);
+  const decisions = ["exchange:j5-playbook:persona:review", "exchange:j5-playbook:step"];
+  expect(pinned(true)).toEqual(["blocking", ...decisions, "first", "later", "fyi"]);
+  expect(pinned(false)).toEqual(decisions);
+  expect(adjudicationAsks({ ...input, includeOrdinaryAsks: true, threadId: null })).toEqual([]);
 });
 
 it("keeps an ask a refused answer left behind only while its words are in the box", () => {
   const input = {
+    includeOrdinaryAsks: true,
     items: [ask("open", { openedAt: "2026-10-27T10:05:00.000Z" })],
     refused: [ask("closed"), ask("open", { openedAt: "2026-10-27T10:05:00.000Z" })],
     threadId: "captain",

@@ -17,6 +17,7 @@ import {
   mergeOpenInboxCounts,
   nextKeptItems,
   ownerAskAction,
+  playbookDecision,
   splitRecordText,
   submitHumanInboxAnswer,
   writesNowhere,
@@ -439,6 +440,21 @@ describe("who has an inbox", () => {
       owner: levels.includes("owner"),
       retiredLinks: null,
     }) as const;
+
+  it("lets a collaborator decide checkpoints but reserves persona decisions for an Owner", () => {
+    const writer = person(["collaborator"]);
+    const persona = "exchange:j5-playbook:persona:review";
+    expect(playbookDecision(item.exchangeId, writer, "")).toBeNull();
+    expect(playbookDecision("exchange:j5-playbook:step", writer, " Check again. ")).toEqual({
+      approve: "Approve",
+      decline: "Decline: Check again.",
+    });
+    expect(playbookDecision(persona, writer, "")).toBe("owner-only");
+    expect(playbookDecision(persona, person(["owner"]), "  ")).toEqual({
+      approve: "Approve",
+      decline: "Decline",
+    });
+  });
 
   it("is no one's who writes nowhere: an unknown device or a Viewer everywhere", () => {
     expect(writesNowhere({ kind: "unknown" })).toBe(true);
