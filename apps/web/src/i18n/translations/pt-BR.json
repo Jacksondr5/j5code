@@ -13592,7 +13592,29 @@
   "f779a72ee1ea05e0": "Escolha um projeto para ver os Roteiros desse projeto.",
   "4afec7c7ad25bb11": "Nenhuma Persona disponível encontrada.",
   "f87fe73c9695b6d4": "Se o primeiro proprietário ainda não tiver nome, abra a URL de inicialização ou o app para desktop para definir seu nome.",
-  "51e39d43da7f2c19": "Já tem um nome aqui? Execute {personCommand}, ou {emailCommand} se tiver uma conta no J5 Connect.",
+  "fe23a9bf277feecf": [
+    "Já tem um nome aqui? Execute ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    ", ou ",
+    {
+      "t": "span",
+      "i": 3,
+      "c": {
+        "i": 4,
+        "k": "_gt_value_4",
+        "v": "v"
+      }
+    },
+    " se tiver uma conta no J5 Connect."
+  ],
   "c9f87c8a36c158ab": "Capitão. {title}",
   "e54d1315437e2513": "Equipes",
   "4fdb7d341b668e25": "Aprovar novas Equipes automaticamente",

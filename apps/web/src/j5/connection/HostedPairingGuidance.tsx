@@ -1,11 +1,13 @@
 import { ownerPairingCommand } from "@t3tools/shared/j5/pairingCommand";
-import { useGT } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 
 import { CLI_COMMAND } from "../../branding";
 
 export function HostedPairingGuidance() {
   const gt = useGT();
   const command = `${CLI_COMMAND} pair`;
+  const personCommand = ownerPairingCommand(command);
+  const emailCommand = `${command} --email "<your account email>"`;
   return (
     <div className="mb-3 space-y-2">
       <p>
@@ -14,13 +16,17 @@ export function HostedPairingGuidance() {
         )}
       </p>
       <p>
-        {gt(
-          "Already named here? Run {personCommand}, or {emailCommand} with a J5 Connect account.",
-          {
-            personCommand: ownerPairingCommand(command),
-            emailCommand: `${command} --email "<your account email>"`,
-          },
-        )}
+        <T>
+          Already named here? Run{" "}
+          <span className="inline-block max-w-full whitespace-normal [overflow-wrap:anywhere]">
+            <Var>{personCommand}</Var>
+          </span>
+          , or{" "}
+          <span className="inline-block max-w-full whitespace-normal [overflow-wrap:anywhere]">
+            <Var>{emailCommand}</Var>
+          </span>{" "}
+          with a J5 Connect account.
+        </T>
       </p>
     </div>
   );
