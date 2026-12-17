@@ -15,6 +15,7 @@ import { readForkFacts } from "../lib/forkFacts";
 import {
   DIVERGENCES_URL,
   FORK_DISCIPLINE_URL,
+  FORK_NOTICE,
   GITHUB_RELEASES_URL,
   GITHUB_REPOSITORY_URL,
   INSTALL_COMMAND,
@@ -93,6 +94,7 @@ const harnesses = [
         </a>
       </div>
 
+      <p class="fork-notice">{FORK_NOTICE}</p>
       <p class="hero-honest" data-rise style="--d:440ms">
         Early software, in daily use by its author. Expect rough edges.
       </p>
@@ -600,8 +602,17 @@ const harnesses = [
     color: var(--fg);
   }
 
+  .fork-notice {
+    margin: 22px auto 0;
+    max-width: min(540px, 52vw);
+    color: var(--fg);
+    font-size: 15px;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+
   .hero-honest {
-    margin-top: 22px;
+    margin-top: 10px;
     color: var(--fg-dim);
     font-size: 13px;
   }
@@ -1380,6 +1391,7 @@ const harnesses = [
       margin-top: 24px;
     }
 
+    .fork-notice,
     .hero-sub {
       max-width: 100%;
     }
