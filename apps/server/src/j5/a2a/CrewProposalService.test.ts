@@ -1442,11 +1442,17 @@ it.effect(
               seat: "builder",
               persona: "builder",
               reason: "Implements",
+              environment_id: "environment:build",
+              project_id: "project:app",
               workspace: { type: "worktree", base_ref: "release", branch: "fix/login" },
             },
           ],
         });
         const proposed = input.seats.map(crewSeatFromInput);
+        assert.deepStrictEqual(proposed[0]?.host, {
+          environmentId: "environment:build",
+          projectId: "project:app",
+        });
         assert.deepStrictEqual(proposed[0]?.workspace, {
           type: "worktree",
           baseRef: "release",
@@ -1476,7 +1482,8 @@ it.effect(
           baseCommit,
           startFromOrigin: false,
         });
-        const shared = [{ ...proposed[0]!, workspace: { type: "shared" as const } }];
+        const { host: _host, ...local } = proposed[0]!;
+        const shared = [{ ...local, workspace: { type: "shared" as const } }];
         const stale = yield* gate
           .resolve({
             proposalId: open.proposal.id,
@@ -3553,7 +3560,6 @@ it.effect("replacing a member stops the old thread even if the caller disconnect
       });
       const approved = yield* gate.resolve({ proposalId: opened.proposal.id, decision: "approve" });
       const old = approved.instance!.members.find(({ seatName }) => seatName === "critic")!;
-      // A member on another machine can't be stopped from here, so it stays, untouched.
       const crews = yield* AgentCrewInstanceService;
       const crewId = approved.instance!.id;
       yield* crews.addMembers(crewId, [
@@ -3569,22 +3575,21 @@ it.effect("replacing a member stops the old thread even if the caller disconnect
           },
         },
       ]);
+      const elsewhere = yield* gate.requestMember({
+        requestKey: "replace-sitter",
+        captain,
+        crewInstanceId: crewId,
+        seat: { ...custom("sitter"), replaces: "sitter" },
+        brief: null,
+      });
       const withSitter = yield* crews.read(crewId);
-      const sent = (yield* Ref.get(commands)).length;
-      const elsewhere = yield* gate
-        .requestMember({
-          requestKey: "replace-sitter",
-          captain,
-          crewInstanceId: crewId,
-          seat: { ...custom("sitter"), replaces: "sitter" },
-          brief: null,
-        })
-        .pipe(Effect.flip);
-      assert.include(
-        elsewhere.message,
-        "Seat sitter is on another machine and can't be replaced yet.",
+      const former = withSitter!.replaced![0]!;
+      assert.equal(former.host?.environmentId, "environment:mac");
+      assert.equal(former.hostOwed?.stop?.byAgent, true);
+      assert.isUndefined(
+        elsewhere.instance!.members.find((seat) => seat.seatName === "sitter")!.host,
       );
-      assert.include(elsewhere.message, "retry without replaces and with a new seat name.");
+      const sent = (yield* Ref.get(commands)).length;
       const unknown = yield* gate
         .requestMember({
           requestKey: "replace-ghost",
@@ -3594,7 +3599,10 @@ it.effect("replacing a member stops the old thread even if the caller disconnect
           brief: null,
         })
         .pipe(Effect.flip);
-      assert.include(unknown.message, "Name a live member's seat to replace: builder, critic.");
+      assert.include(
+        unknown.message,
+        "Name a live member's seat to replace: builder, critic, sitter.",
+      );
       assert.deepStrictEqual(yield* crews.read(crewId), withSitter);
       assert.equal((yield* Ref.get(commands)).length, sent);
       yield* crews.removeMembers(crewId, ["sitter"]);

@@ -37,6 +37,7 @@ import { OrchestratorV2 } from "../../../orchestration-v2/Orchestrator.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
 import { DocumentText } from "../../../provider/DocumentText.ts";
 import { ProviderRegistry } from "../../../provider/ProviderRegistry.ts";
+import { ServerSettingsService } from "../../../serverSettings.ts";
 import {
   AgentPersonaEscalations,
   AllowOnceInput,
@@ -514,6 +515,20 @@ const CrewSeatRuntimeMode = RuntimeMode.annotate({
     "Custom seats only: access mode. Omit for full-access on a roster the user approves, or for the Captain's own access when the seat is approved automatically, which also caps it.",
 });
 
+const crewSeatHost = {
+  environment_id: Schema.optional(
+    EnvironmentId.annotate({
+      description:
+        "A linked J5 machine from t3_environment_links: seat the member there, in its project named by project_id (t3_project_list with that environmentId), on a new worktree or one of its worktrees. Omit to seat it here.",
+    }),
+  ),
+  project_id: Schema.optional(
+    LedgerProjectId.annotate({
+      description: "With environment_id: the project there the seat joins.",
+    }),
+  ),
+};
+
 export const J5CrewSeatInput = Schema.Struct({
   seat: CrewSeatName,
   persona: Schema.optional(CrewSeatPersona),
@@ -524,6 +539,7 @@ export const J5CrewSeatInput = Schema.Struct({
   instructions: Schema.optional(CrewText),
   reviews: Schema.optional(CrewSeatReviews),
   workspace: CrewSeatWorkspace,
+  ...crewSeatHost,
 });
 
 export const J5ProposeCrewInput = Schema.Struct({
@@ -550,17 +566,7 @@ export const J5RequestCrewMemberInput = Schema.Struct({
   reviews: Schema.optional(CrewSeatReviews),
   replaces: Schema.optional(CrewSeatReplaces),
   workspace: CrewSeatWorkspace,
-  environment_id: Schema.optional(
-    EnvironmentId.annotate({
-      description:
-        "A linked J5 machine from t3_environment_links: seat the member there, in its project named by project_id (t3_project_list with that environmentId), on a new worktree or one of its worktrees. Omit to seat it here.",
-    }),
-  ),
-  project_id: Schema.optional(
-    LedgerProjectId.annotate({
-      description: "With environment_id: the project there the seat joins.",
-    }),
-  ),
+  ...crewSeatHost,
   client_request_id: Schema.optional(NonEmptyString),
 });
 export type J5RequestCrewMemberInput = typeof J5RequestCrewMemberInput.Type;
@@ -994,6 +1000,9 @@ const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     CrewLaunchService,
+    ProviderRegistry,
+    ServerSettingsService,
+    SpawnWorkspaceService,
     ArchiveAgentService,
     A2AArchiveFacts,
     CrewWorktrees,

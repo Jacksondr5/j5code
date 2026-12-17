@@ -13,7 +13,7 @@ import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import {
   AgentCrewInstanceService,
   type AgentCrewInstance,
-  type AgentCrewMember,
+  type CrewThread,
   type CrewSeatHost,
 } from "./AgentCrewInstanceService.ts";
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
@@ -89,77 +89,83 @@ export class CrewStopService extends Context.Service<CrewStopService, CrewStopSe
   "t3/j5/a2a/CrewStopService",
 ) {}
 
+/**
+ * A seat on another machine is stopped there by the same code. One its host doesn't answer is
+ * owed, and its follower sends it until it lands. One this machine no longer follows may still
+ * run there, and only its machine can stop it (Jackson, 2026-12-02).
+ */
+export const stopOnHost = Effect.fn("j5.a2a.crewStop.stopOnHost")(function* (
+  instance: AgentCrewInstance,
+  member: CrewThread & { readonly host: CrewSeatHost },
+  commandId: CommandId,
+  byAgent: boolean,
+) {
+  const crews = yield* AgentCrewInstanceService;
+  const threads = yield* ThreadManagementService;
+  const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
+  const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+  const links = Option.getOrUndefined(yield* Effect.serviceOption(PeerLinks.PeerLinks));
+
+  if (member.hostFollow?.goneAt != null) return "not_followed" as const;
+  const owe = crews
+    .oweHost(instance.id, member, {
+      stop: { commandId, byAgent },
+    })
+    .pipe(
+      Effect.mapError(
+        (cause) =>
+          new CrewStopOperationError({
+            phase: "recording a stop owed",
+            seatName: member.seatName,
+            cause,
+          }),
+      ),
+      Effect.as("stop_owed" as const),
+    );
+  if (Option.isNone(peerClient) || Option.isNone(environment)) return yield* owe;
+  const stopped = yield* actOnSeatHost({
+    instance,
+    member,
+    action: "stop",
+    request: {
+      command_id: commandId,
+      by_agent: byAgent,
+      ...("replacedAt" in member ? { replaced_by: member.replacedBySeat } : {}),
+    },
+    success: HostStopResult,
+  }).pipe(
+    Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
+    Effect.provideService(ServerEnvironment.ServerEnvironment, environment.value),
+    Effect.provideService(ThreadManagementService, threads),
+    Effect.result,
+  );
+  if (stopped._tag === "Success") return stopped.success.result;
+  // An answer that ends the seat ends following here at once; any other owes the stop.
+  if (!(yield* seatEnded(member, stopped.failure, links))) return yield* owe;
+  yield* crews
+    .markHostGone(instance.id, member, {
+      goneAt: DateTime.formatIso(yield* DateTime.now),
+      reason: stopped.failure.detail,
+    })
+    .pipe(
+      Effect.mapError(
+        (cause) =>
+          new CrewStopOperationError({
+            phase: "marking a seat no longer followed",
+            seatName: member.seatName,
+            cause,
+          }),
+      ),
+    );
+  return "not_followed" as const;
+});
+
 export const layer = Layer.effect(
   CrewStopService,
   Effect.gen(function* () {
     const crews = yield* AgentCrewInstanceService;
     const threads = yield* ThreadManagementService;
     const archiveFacts = yield* A2AArchiveFacts;
-    const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-    const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
-    const links = Option.getOrUndefined(yield* Effect.serviceOption(PeerLinks.PeerLinks));
-
-    /**
-     * A seat on another machine is stopped there by the same code. One its host doesn't answer is
-     * owed, and its follower sends it until it lands. One this machine no longer follows may still
-     * run there, and only its machine can stop it (Jackson, 2026-12-02).
-     */
-    const stopOnHost = Effect.fn("j5.a2a.crewStop.stopOnHost")(function* (
-      instance: AgentCrewInstance,
-      member: AgentCrewMember & { readonly host: CrewSeatHost },
-      commandId: CommandId,
-      byAgent: boolean,
-    ) {
-      if (member.hostFollow?.goneAt != null) return "not_followed" as const;
-      const owe = crews
-        .oweHost(instance.id, member.seatName, {
-          stop: { commandId, byAgent },
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new CrewStopOperationError({
-                phase: "recording a stop owed",
-                seatName: member.seatName,
-                cause,
-              }),
-          ),
-          Effect.as("stop_owed" as const),
-        );
-      if (Option.isNone(peerClient) || Option.isNone(environment)) return yield* owe;
-      const stopped = yield* actOnSeatHost({
-        instance,
-        member,
-        action: "stop",
-        request: { command_id: commandId, by_agent: byAgent },
-        success: HostStopResult,
-      }).pipe(
-        Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
-        Effect.provideService(ServerEnvironment.ServerEnvironment, environment.value),
-        Effect.provideService(ThreadManagementService, threads),
-        Effect.result,
-      );
-      if (stopped._tag === "Success") return stopped.success.result;
-      // An answer that ends the seat ends following here at once; any other owes the stop.
-      if (!(yield* seatEnded(member, stopped.failure, links))) return yield* owe;
-      yield* crews
-        .markHostGone(instance.id, member.seatName, {
-          goneAt: DateTime.formatIso(yield* DateTime.now),
-          reason: stopped.failure.detail,
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new CrewStopOperationError({
-                phase: "marking a seat no longer followed",
-                seatName: member.seatName,
-                cause,
-              }),
-          ),
-        );
-      return "not_followed" as const;
-    });
-
     // Under the Crew's unit lock, like archive, so a seat mid-spawn is never read as missing.
     const stop: CrewStopServiceShape["stop"] = Effect.fn("j5.a2a.crewStop.stop")(
       function* (input) {
@@ -217,6 +223,9 @@ export const layer = Layer.effect(
                       { ...member, host: member.host },
                       commandId,
                       byAgent,
+                    ).pipe(
+                      Effect.provideService(AgentCrewInstanceService, crews),
+                      Effect.provideService(ThreadManagementService, threads),
                     );
               return { seatName: member.seatName, participantId: member.participantId, result };
             }),

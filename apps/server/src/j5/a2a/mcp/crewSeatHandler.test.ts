@@ -430,6 +430,10 @@ it.effect("acts here only on its Captain's own seat, once it has a thread, one a
         `withdraw ${seatThread}`,
       ]);
       assert.isNull((yield* crews.readHostSeat(seatThread))!.retiredAt);
+      yield* crewSeatActions.stop({ ...stop, replaced_by: "successor" }).pipe(by("work-session"));
+      assert.isNull(yield* crews.findMembership(participantIdForThread(seatThread)));
+      yield* crewSeatActions.restore(restore).pipe(by("work-session"));
+      assert.isNull(yield* crews.findMembership(participantIdForThread(seatThread)));
     }).pipe(Effect.provide(actLayer));
   }),
 );
