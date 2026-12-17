@@ -1,3 +1,5 @@
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
@@ -12,6 +14,18 @@ const NEVER_SUSPENDED_SUBJECTS: ReadonlySet<string> = new Set([
   "administrative-bootstrap",
   "desktop-bootstrap",
 ]);
+
+/** An account J5 Connect has not confirmed for this long suspends its person (J5 Connect AC27). */
+export const CONFIRMATION_LAPSE = Duration.hours(24);
+
+/**
+ * When the person of an account that needs a new sign-in is suspended unless they sign in first: a
+ * day after it was last confirmed, or bound if it never was (AC183).
+ */
+export const accessEndsAt = (confirmedOrBoundAt: string) =>
+  DateTime.add(DateTime.makeUnsafe(confirmedOrBoundAt), {
+    milliseconds: Duration.toMillis(CONFIRMATION_LAPSE),
+  });
 
 /** Why the gate refuses a suspended person's device, read by J5's renewal route and the logs. */
 export const SUSPENDED_DIAGNOSTIC =

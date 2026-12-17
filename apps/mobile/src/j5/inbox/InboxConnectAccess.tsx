@@ -27,10 +27,25 @@ import {
   suspensionBody,
   suspensionTitle,
 } from "@t3tools/client-runtime/j5/suspension";
+import {
+  accessEndsRowLabel,
+  accessEndsTimeLabel,
+  mergeSignInNeededSources,
+  othersSignInNeededBody,
+  othersSignInNeededTitle,
+  ownSignInNeededBody,
+  ownSignInNeededTitle,
+  type OthersSignInNeeded,
+  type OwnSignInNeeded,
+} from "@t3tools/client-runtime/j5/signInsNeeded";
+import { joinAddresses } from "@t3tools/client-runtime/j5/signIn";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { AccessRequest, PersonLevel, PersonScope } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -39,6 +54,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { m, type MessageResolver } from "../../i18n/messages";
+import { useNowMinuteMs } from "../../lib/clock";
 import { relativeTime } from "../../lib/time";
 import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -53,7 +69,18 @@ import {
 } from "../sharing/connectAccess";
 import { j5Sharing } from "../sharing/guestAccess";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { readSuspensionSources, suspendedPeopleSourcesAtom } from "./inboxSources";
+import { environmentSession } from "../../state/session";
+import { pairEnvironment } from "../../state/use-remote-environment-registry";
+import {
+  appScheme,
+  describeServer,
+  signInThroughBrowser,
+} from "../connection/signInThroughBrowser";
+import {
+  readSuspensionSources,
+  signInsNeededSourcesAtom,
+  suspendedPeopleSourcesAtom,
+} from "./inboxSources";
 
 /** A result an Inbox decision tells the person about, as web's toast does. */
 export interface ConnectAccessNotice {
@@ -76,29 +103,40 @@ const refusal = (
 };
 
 /**
- * The phone's J5 Connect items for an Owner (admin design, "Surfaces → Mobile"): accounts waiting
- * to be let in, and one item for each server with anyone suspended.
+ * The phone's J5 Connect items (admin design, "Surfaces → Mobile"): for an Owner, accounts waiting
+ * to be let in, one item for each server with anyone suspended and one for each with anyone who
+ * needs to sign in again; for anyone, their own sign-in ending on a server (Inbox AC30).
  */
 export function useConnectAccessInbox() {
   const { waiting, incomplete: waitingIncomplete } = useAtomValue(ownedAccessRequestsAtom);
   const sources = useAtomValue(suspendedPeopleSourcesAtom);
   const suspensions = mergeSuspensionSources(sources);
+  const signInSources = useAtomValue(signInsNeededSourcesAtom);
+  const signInsNeeded = mergeSignInNeededSources(signInSources);
+  // As on web: unknown only while a server is still being read.
+  const loading = (read: typeof sources | typeof signInSources) =>
+    !read.isReady || read.sources.some((source) => source.status === "loading");
   return {
     waiting,
     waitingCount: waiting.reduce((sum, entry) => sum + entry.requests.length, 0),
     suspensions,
-    // As on web: unknown only while a server is still being read.
-    incomplete:
-      waitingIncomplete ||
-      !sources.isReady ||
-      sources.sources.some((source) => source.status === "loading"),
+    ownSignIns: signInsNeeded.own,
+    othersSignIns: signInsNeeded.others,
+    incomplete: waitingIncomplete || loading(sources) || loading(signInSources),
   };
 }
 
-/** Inbox AC27, AC29: a waiting account counts once, and a server with anyone suspended once. */
+/**
+ * Inbox AC27, AC29, AC31, AC33: a waiting account counts once, and each server's suspension item,
+ * sign-in items and the reader's own once each.
+ */
 export function useConnectAccessCount() {
-  const { waitingCount, suspensions, incomplete } = useConnectAccessInbox();
-  return { count: waitingCount + suspensions.length, incomplete };
+  const { waitingCount, suspensions, ownSignIns, othersSignIns, incomplete } =
+    useConnectAccessInbox();
+  return {
+    count: waitingCount + suspensions.length + ownSignIns.length + othersSignIns.length,
+    incomplete,
+  };
 }
 
 const metaLine = (
@@ -508,5 +546,187 @@ function SuspensionCard(props: {
         </View>
       ) : null}
     </J5Card>
+  );
+}
+
+/** "today at 3:58 PM", as of this minute. */
+function useTimeOf() {
+  const resolve = useMessages();
+  const locale = useLocale();
+  const nowMs = useNowMinuteMs();
+  return (at: DateTime.Utc) => accessEndsTimeLabel(at, nowMs, resolve, locale);
+}
+
+/** Whether the J5 Connect knows a direct address as this server's (AC189); unknown counts as yes. */
+const registeredAt = Atom.family((base: string) =>
+  Atom.make(
+    Effect.promise(() => describeServer(base)).pipe(
+      Effect.map((described) => described?.registered ?? true),
+    ),
+  ).pipe(Atom.withLabel(`mobile-j5:sign-in-registered:${base}`)),
+);
+const ASKED_NOTHING = Atom.make(AsyncResult.success(true)).pipe(
+  Atom.withLabel("mobile-j5:sign-in-registered-not-asked"),
+);
+
+/**
+ * The reader's own account the J5 Connect stopped accepting (J5 Connect AC185, AC188): Sign in
+ * again is the phone's sign-in of S28, which pairs the phone again as the same person.
+ */
+function OwnSignInCard(props: { readonly item: OwnSignInNeeded }) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const timeOf = useTimeOf();
+  const { item } = props;
+  const [expanded, setExpanded] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const prepared = useAtomValue(environmentSession.preparedConnectionValueAtom(item.environmentId));
+  // The direct address the phone reaches the server at now; a relay or SSH route has none.
+  const base =
+    joinAddresses({
+      servesPage: false,
+      pageHref: "",
+      reachedAt: Option.isSome(prepared)
+        ? { route: prepared.value.target._tag, httpBaseUrl: prepared.value.httpBaseUrl }
+        : null,
+    })[0] ?? null;
+  const registered = AsyncResult.getOrElse(
+    useAtomValue(base === null ? ASKED_NOTHING : registeredAt(base)),
+    () => true,
+  );
+  const scheme = appScheme();
+  const blocked = base === null || !registered || scheme === null;
+
+  const signInAgain = async () => {
+    if (blocked) return;
+    setBusy(true);
+    setNote(null);
+    const outcome = await signInThroughBrowser(base, scheme, resolve);
+    if ("note" in outcome) {
+      setNote(outcome.note);
+      setBusy(false);
+      return;
+    }
+    const paired = await pairEnvironment(outcome.pairingUrl, item.environmentId);
+    setBusy(false);
+    if (!paired.ok) setNote(paired.error);
+  };
+
+  return (
+    <J5Card>
+      <CardHead
+        eyebrow={gt("Soon", { $context: "urgency of a question, it needs an answer soon" })}
+        eyebrowClassName="text-warning-foreground"
+        title={ownSignInNeededTitle(item, resolve)}
+        meta={metaLine(
+          { server: item.environmentLabel, connected: item.connected, age: null },
+          resolve,
+        )}
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+      />
+      {expanded ? (
+        <View className="mt-3 gap-3 border-t border-border-subtle pt-3">
+          {ownSignInNeededBody(item, timeOf(item.accessEndsAt), resolve).map((line) => (
+            <Text key={line} className="text-sm text-foreground-secondary">
+              {line}
+            </Text>
+          ))}
+          {note === null ? null : (
+            <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
+              {note}
+            </Text>
+          )}
+          {blocked ? (
+            <Text className="text-sm text-foreground-secondary">
+              {gt("To sign in again, open {server} at its own address.", {
+                server: item.environmentLabel,
+              })}
+            </Text>
+          ) : (
+            <View className="flex-row justify-end">
+              <J5CompactButton
+                label={gt("Sign in again")}
+                tone="primary"
+                loading={busy}
+                onPress={() => void signInAgain()}
+              />
+            </View>
+          )}
+        </View>
+      ) : null}
+    </J5Card>
+  );
+}
+
+/** Everyone else on a server who needs to sign in again, for its Owners (J5 Connect AC191). */
+function OthersSignInCard(props: { readonly item: OthersSignInNeeded }) {
+  const gt = useGT();
+  const resolve = useMessages();
+  const timeOf = useTimeOf();
+  const { item } = props;
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <J5Card>
+      <CardHead
+        eyebrow={gt("FYI", { $context: "urgency of a question, for your information only" })}
+        eyebrowClassName="text-foreground-muted"
+        title={othersSignInNeededTitle(item, resolve)}
+        meta={metaLine(
+          { server: item.environmentLabel, connected: item.connected, age: null },
+          resolve,
+        )}
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+      />
+      {expanded ? (
+        <View className="mt-3 gap-3 border-t border-border-subtle pt-3">
+          {othersSignInNeededBody(item, timeOf, resolve).map((line) => (
+            <Text key={line} className="text-sm text-foreground-secondary">
+              {line}
+            </Text>
+          ))}
+          {item.people.length > 1 ? (
+            <View className="gap-2">
+              {item.people.map((person) => (
+                <View key={person.personId} className="gap-0.5">
+                  <Text className="text-sm font-t3-medium">
+                    {person.personName ?? gt("Someone without a name yet")}
+                  </Text>
+                  <Text className="text-xs text-foreground-muted">
+                    {accessEndsRowLabel(person, timeOf(person.accessEndsAt), resolve)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </J5Card>
+  );
+}
+
+/** The reader's own sign-ins ending, wanted soon, so before the agents' questions as on web. */
+export function OwnSignInsSection(props: { readonly items: ReadonlyArray<OwnSignInNeeded> }) {
+  if (props.items.length === 0) return null;
+  return (
+    <View className="gap-3">
+      {props.items.map((item) => (
+        <OwnSignInCard key={item.environmentId} item={item} />
+      ))}
+    </View>
+  );
+}
+
+/** An Owner's sign-in items, beside who is suspended. */
+export function OthersSignInsSection(props: { readonly items: ReadonlyArray<OthersSignInNeeded> }) {
+  if (props.items.length === 0) return null;
+  return (
+    <View className="gap-3">
+      {props.items.map((item) => (
+        <OthersSignInCard key={item.environmentId} item={item} />
+      ))}
+    </View>
   );
 }

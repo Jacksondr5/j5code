@@ -1114,7 +1114,18 @@ function OwnRow({
             signIn={
               own === null || (host === null && !own.left)
                 ? null
-                : signInSummaryLabel(own.account, messages, host !== null)
+                : signInSummaryLabel(
+                    own.account === null
+                      ? null
+                      : {
+                          ...own.account,
+                          ...(own.signInNeededBy === undefined
+                            ? {}
+                            : { signInNeededBy: own.signInNeededBy }),
+                        },
+                    messages,
+                    host !== null,
+                  )
             }
           />
         </div>
@@ -1155,6 +1166,7 @@ function OwnRow({
               environmentId={environmentId}
               connect={own.connect}
               account={own.account}
+              signInNeededBy={own.signInNeededBy}
             />
           ) : null}
         </div>

@@ -56,6 +56,17 @@ export const answered = (error: OidcError) =>
   ((error.httpStatus >= 200 && error.httpStatus < 300) ||
     (error.httpStatus >= 400 && error.httpStatus < 500));
 
+/**
+ * Whether J5 Connect refused a refresh token for good: spent, replaced by a newer sign-in, or
+ * expired. Dex answers a disabled or deleted account with a 500 instead, which can pass.
+ */
+export const refusedForGood = (error: OidcError) =>
+  error.stage === "refresh" &&
+  error.httpStatus !== undefined &&
+  error.httpStatus >= 400 &&
+  error.httpStatus < 500 &&
+  error.status?.endsWith(" invalid_grant") === true;
+
 /** Whether a request ended with no answer from J5 Connect: unreachable, cut off, or too slow. */
 const unanswered = (error: OidcError) =>
   error.status === undefined && error.httpStatus === undefined;

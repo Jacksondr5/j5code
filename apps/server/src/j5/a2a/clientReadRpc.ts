@@ -52,6 +52,7 @@ export const CLIENT_READ_RPC_SCOPES = {
   [METHODS.readCrewArchiveWorktrees]: AuthOrchestrationReadScope,
   [METHODS.listCrewWorktreeCleanups]: AuthOrchestrationReadScope,
   [METHODS.listSuspendedPeople]: AuthOrchestrationReadScope,
+  [METHODS.listSignInsNeeded]: AuthOrchestrationReadScope,
   [METHODS.readParticipantIdentities]: AuthOrchestrationReadScope,
   [METHODS.listPeers]: AuthAccessReadScope,
   [METHODS.subscribeReadChanges]: AuthOrchestrationReadScope,
@@ -113,6 +114,23 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
       Effect.catch(failed("Reading who is suspended failed.")),
     );
   });
+  // The asker's own account at any level (J5 Connect AC185); everyone else's only to an Owner whose
+  // device may read who has access, as for suspensions (AC191).
+  const signInsNeededReached = Effect.gen(function* () {
+    if (Option.isNone(identity)) return { host: null, issuer: null, you: null, people: [] };
+    const personId = yield* personOf.pipe(
+      Effect.catchIf(
+        (error) => error.code === "NoPerson",
+        () => Effect.succeed(null),
+      ),
+    );
+    const owner =
+      session.scopes.includes(AuthAccessReadScope) &&
+      (yield* isOwner(session).pipe(Effect.provideService(PersonAccess, people)));
+    return yield* identity.value
+      .signInsNeeded({ personId, owner })
+      .pipe(Effect.catch(failed("Reading who needs to sign in again failed.")));
+  });
   return {
     [METHODS.listHumanInbox]: (input: HumanInboxListRequest) =>
       personOf.pipe(
@@ -135,6 +153,7 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
         ),
       ),
     [METHODS.listSuspendedPeople]: () => suspendedReached,
+    [METHODS.listSignInsNeeded]: () => signInsNeededReached,
     [METHODS.listCrewWorktreeCleanups]: Effect.fn("j5.a2a.clientReadRpc.listCrewWorktreeCleanups")(
       function* (input: CrewWorktreeCleanupListRequest) {
         return { items: yield* cleanupsReached(input.status) };

@@ -65,6 +65,12 @@ export const PersonSignIn = Schema.Struct({
   lastConfirmedAt: Schema.NullOr(Schema.DateTimeUtc),
   /** When the person was suspended for it going unconfirmed; `null` when they are not. */
   suspendedAt: Schema.NullOr(Schema.DateTimeUtc),
+  /**
+   * When the person's access ends, or ended, for an account the J5 Connect stopped accepting,
+   * which only a new sign-in confirms again (J5 Connect AC192). Absent otherwise, and from older
+   * servers.
+   */
+  signInNeededBy: Schema.optionalKey(Schema.DateTimeUtc),
 });
 export type PersonSignIn = typeof PersonSignIn.Type;
 

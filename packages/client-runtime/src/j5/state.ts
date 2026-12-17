@@ -91,6 +91,7 @@ const READS_A_NARROW_PERSON_SENDS: ReadonlySet<string> = new Set([
   J5_CLIENT_READ_WS_METHODS.readParticipantIdentities,
   J5_CLIENT_READ_WS_METHODS.listHumanInbox,
   J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
+  J5_CLIENT_READ_WS_METHODS.listSignInsNeeded,
   J5_CLIENT_READ_WS_METHODS.listCrewProposals,
   J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
   J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
@@ -339,6 +340,15 @@ export function createJ5EnvironmentAtoms<R, E>(
       refreshTrigger: rereadOn("inbox", "sharing"),
       execute: (_input: Record<string, never>) =>
         j5Read(J5_CLIENT_READ_WS_METHODS.listSuspendedPeople, {}),
+    }),
+    // The Inbox's items while an account on the server needs a new sign-in: the reader's own, and
+    // for an Owner everyone else's (Inbox AC30, AC32).
+    signInsNeeded: createEnvironmentQueryAtomFamily(runtime, {
+      label: "j5:sign-ins-needed",
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox", "sharing"),
+      execute: (_input: Record<string, never>) =>
+        j5Read(J5_CLIENT_READ_WS_METHODS.listSignInsNeeded, {}),
     }),
     answerCrewWorktreeCleanup: createJ5ActionCommand(
       runtime,

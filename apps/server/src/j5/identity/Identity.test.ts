@@ -10,6 +10,7 @@ import {
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -38,6 +39,7 @@ import { PairingIntents } from "../sharing/PairingIntents.ts";
 import * as PersonAccess from "../sharing/PersonAccess.ts";
 import { makeSessionRenewal } from "../sharing/SessionRenewal.ts";
 import { People } from "../sharing/People.ts";
+import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import { device, peopleLayer, person, thread } from "../sharing/test-support/accessHarness.ts";
 import * as Identity from "./Identity.ts";
 import { layerSuspensionGate } from "./SuspensionGate.ts";
@@ -1258,18 +1260,19 @@ it.effect(
         return connect.refreshRequests - requests;
       });
 
-      // The retry meets `invalid_grant`: an answer, and nothing written.
-      assert.strictEqual(yield* requestsIn(passLosingReplies(["drop"])), 2);
-      assert.deepStrictEqual(yield* storedAccount("ada"), before);
-      assert.notStrictEqual(before.refresh_token, connect.currentRefreshToken("ada"));
-      assert.strictEqual(yield* unansweredPasses, 0);
       // A retry whose reply is lost too is no answer, and is not tried a third time.
       assert.strictEqual(yield* requestsIn(passLosingReplies(["drop", "timeout"])), 2);
       assert.strictEqual(yield* unansweredPasses, 1);
       assert.deepStrictEqual(yield* storedAccount("ada"), before);
-
-      // Whatever J5 Connect answered is never sent again: a refusal, an outage, a redirect.
+      // The next pass meets `invalid_grant`: an answer, and the dead token is dropped, never sent
+      // again (J5 Connect AC181, AC182).
       assert.strictEqual(yield* requestsIn(passes(1)), 1);
+      assert.strictEqual(yield* unansweredPasses, 0);
+      assert.deepStrictEqual(yield* storedAccount("ada"), { ...before, refresh_token: null });
+      assert.strictEqual(yield* requestsIn(passes(1)), 0);
+
+      // Whatever J5 Connect answered is never sent again in the same pass: an outage, a redirect.
+      assert.strictEqual((yield* signIn("ada")).kind, "pair");
       connect.outage = true;
       assert.strictEqual(yield* requestsIn(passes(1)), 1);
       connect.outage = false;
@@ -1277,6 +1280,111 @@ it.effect(
       assert.strictEqual(yield* requestsIn(passes(1)), 1);
     }).pipe(Effect.provide(makeLayer())),
 );
+
+// J5 Connect AC181 to AC193, S43: a lost reply with no reuse window leaves a token J5 Connect
+// refuses for good.
+it.effect("an account J5 Connect stops accepting asks for a sign-in until its day runs out", () => {
+  const events: Array<string> = [];
+  const refusals = () => events.filter((event) => event === "j5.connect.refresh_refused").length;
+  const recording = Layer.succeed(
+    AnalyticsService,
+    AnalyticsService.of({
+      record: (event) =>
+        Effect.sync(() => {
+          events.push(event);
+          return true;
+        }),
+      flush: Effect.void,
+      recordOwners: () => Effect.void,
+    }),
+  );
+  return Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const connect = yield* FakeConnect.FakeConnect;
+    yield* joined;
+    const adaId = yield* grantAda;
+    const { token } = yield* pairedBrowser("ada");
+    const adaLaptop = yield* device(adaId, [AuthOrchestrationReadScope]);
+    const viewer = [{ scope: { kind: "server" as const }, level: "viewer" as const }];
+    const other = yield* person("Other", viewer);
+    const otherLaptop = yield* device(other.personId, [AuthOrchestrationReadScope]);
+    const owner = { sessionId: "session:owner" as AuthSessionId, subject: "desktop-bootstrap" };
+    const adaEntry = Effect.gen(function* () {
+      const listed = yield* (yield* People).list(owner);
+      return listed.find((entry) => entry.personId === adaId)!;
+    });
+    const asAda = identity.signInsNeeded({ personId: adaId, owner: false });
+    const refusedForGood = Effect.gen(function* () {
+      const before = yield* storedAccount("ada");
+      yield* passLosingReplies(["drop"]);
+      assert.deepStrictEqual(yield* storedAccount("ada"), { ...before, refresh_token: null });
+      return DateTime.add(DateTime.makeUnsafe(before.last_confirmed_at!), { hours: 24 });
+    });
+
+    // Ada is asked, with when access ends; an Owner sees Ada; anyone else sees no one. The
+    // refusal is counted once, and the token is not sent again to be refused again (AC194).
+    let endsAt = yield* refusedForGood;
+    yield* passes(2);
+    assert.strictEqual(refusals(), 1);
+    assert.deepStrictEqual(yield* asAda, {
+      host: new URL(FakeConnect.ISSUER).host,
+      issuer: FakeConnect.ISSUER,
+      you: { account: "ada@example.test", accessEndsAt: endsAt, firstOwner: false },
+      people: [],
+    });
+    assert.deepStrictEqual(
+      (yield* identity.signInsNeeded({ personId: null, owner: true })).people,
+      [{ personId: adaId, personName: "Ada", email: "ada@example.test", accessEndsAt: endsAt }],
+    );
+    assert.deepStrictEqual(
+      yield* identity.signInsNeeded({ personId: other.personId, owner: false }),
+      { host: new URL(FakeConnect.ISSUER).host, issuer: FakeConnect.ISSUER, you: null, people: [] },
+    );
+    assert.deepStrictEqual((yield* adaEntry).signIn?.signInNeededBy, endsAt);
+    assert.deepStrictEqual((yield* identity.ownSignIn(adaLaptop.identity)).signInNeededBy, endsAt);
+    // A sign-in to Ada's account that is then refused still brings J5 Connect's new token.
+    assert.strictEqual((yield* addSignInAs(otherLaptop.identity, "ada")).kind, "taken");
+    assert.strictEqual(
+      (yield* storedAccount("ada")).refresh_token,
+      connect.currentRefreshToken("ada"),
+    );
+    assert.isNull((yield* asAda).you);
+    assert.isUndefined((yield* adaEntry).signIn?.signInNeededBy);
+
+    // Sign in again adds the sign-in Ada has, and pairs nothing.
+    yield* refusedForGood;
+    assert.deepStrictEqual(yield* addSignInAs(adaLaptop.identity, "ada"), { kind: "added" });
+    assert.isNull((yield* asAda).you);
+    yield* passes(30);
+    assert.isTrue(yield* admitted(token));
+
+    // With no sign-in, Ada is suspended a day after the last confirmation, and no sooner.
+    endsAt = yield* refusedForGood;
+    yield* passes(22);
+    assert.isTrue(yield* admitted(token));
+    assert.isNotNull((yield* asAda).you);
+    yield* passes(1);
+    assert.isFalse(yield* admitted(token));
+    assert.deepStrictEqual(yield* identity.signInsNeeded({ personId: adaId, owner: true }), {
+      host: new URL(FakeConnect.ISSUER).host,
+      issuer: FakeConnect.ISSUER,
+      you: null,
+      people: [],
+    });
+    assert.deepStrictEqual(
+      (yield* identity.suspended).people.map((entry) => entry.personId),
+      [adaId],
+    );
+    assert.strictEqual(refusals(), 3);
+
+    // Suspended, Ada's own sign-in still offers Sign in again, which lets Ada back in (AC193).
+    assert.deepStrictEqual((yield* identity.ownSignIn(adaLaptop.identity)).signInNeededBy, endsAt);
+    assert.deepStrictEqual((yield* adaEntry).signIn?.signInNeededBy, endsAt);
+    assert.deepStrictEqual(yield* addSignInAs(adaLaptop.identity, "ada"), { kind: "added" });
+    assert.isTrue(yield* admitted(token));
+    assert.deepStrictEqual((yield* identity.suspended).people, []);
+  }).pipe(Effect.provide(makeLayer().pipe(Layer.provideMerge(recording))));
+});
 
 it.effect("a phone paired from a signed-in browser is that sign-in's; a link's device is not", () =>
   Effect.gen(function* () {

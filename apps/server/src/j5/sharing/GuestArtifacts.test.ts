@@ -354,6 +354,7 @@ it.layer(testLayer)("a project guest and the artifact requests on the socket", (
         J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
         J5_CLIENT_READ_WS_METHODS.listHumanInbox,
         J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
+        J5_CLIENT_READ_WS_METHODS.listSignInsNeeded,
         J5_CLIENT_READ_WS_METHODS.listCrewProposals,
         J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
         J5_CLIENT_READ_WS_METHODS.listCrewMemberships,
@@ -361,6 +362,7 @@ it.layer(testLayer)("a project guest and the artifact requests on the socket", (
       ]);
       for (const method of ownOnly) {
         assert.match(yield* authorized("stray", method, {}), /^refused: /, `stray ${method}`);
+        assert.strictEqual(yield* authorized("project-guest", method, {}), "ran", method);
       }
       for (const method of Object.values(J5_CLIENT_READ_WS_METHODS)) {
         if (sayNothing.has(method) || ownOnly.has(method)) continue;

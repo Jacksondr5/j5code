@@ -275,15 +275,21 @@ it.effect("neither counts nor lists a worktree cleanup for someone who cannot an
   }),
 );
 
-// Inbox AC28, AC29.
-it.effect("lists who is suspended only to an Owner who may read access", () =>
+// Inbox AC28 to AC32.
+it.effect("lists who is suspended or needs a sign-in only to an Owner who may read access", () =>
   Effect.gen(function* () {
     const people = [
       { personId: "human:a", personName: "A", email: null, lastConfirmedAt: null },
       { personId: "human:b", personName: "B", email: null, lastConfirmedAt: null },
     ];
+    // Everyone is asked about their own account (J5 Connect AC185), and only an Owner about others.
+    const signInsAsked: Array<{ readonly personId: string | null; readonly owner: boolean }> = [];
     const suspended = Layer.mock(Identity)({
       suspended: Effect.succeed({ host: "connect.example.test", people }),
+      signInsNeeded: (input) => {
+        signInsAsked.push(input);
+        return Effect.succeed({ host: null, issuer: null, you: null, people: [] });
+      },
     });
     const readsFor = Effect.fn("test.readsFor")(function* (
       level: "owner" | "collaborator",
@@ -301,11 +307,17 @@ it.effect("lists who is suspended only to an Owner who may read access", () =>
           ),
         ),
       );
+      yield* handlers[METHODS.listSignInsNeeded]();
       return (yield* handlers[METHODS.listSuspendedPeople]()).people.length;
     });
     assert.strictEqual(yield* readsFor("owner", [AuthAccessReadScope]), 2);
     assert.strictEqual(yield* readsFor("owner", []), 0);
     assert.strictEqual(yield* readsFor("collaborator", [AuthAccessReadScope]), 0);
+    assert.deepStrictEqual(signInsAsked, [
+      { personId: LOCAL_PERSON, owner: true },
+      { personId: LOCAL_PERSON, owner: false },
+      { personId: LOCAL_PERSON, owner: false },
+    ]);
   }),
 );
 

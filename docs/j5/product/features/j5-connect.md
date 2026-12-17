@@ -449,6 +449,22 @@ These items are set aside on purpose. Each item is tracked in the issue it links
     - with the link the server prints when the server starts;
     - with a link made on the server's own machine with no person.
 
+#### A refresh the J5 Connect refuses for good
+
+181. When the J5 Connect answers a check's refresh with `invalid_grant`, the server records that the account needs a sign-in.
+182. The server sends no refresh for an account that needs a sign-in.
+183. An account that needs a sign-in keeps its last confirmation. So the person of that account is suspended as AC27, AC119 and AC121 say, and no sooner.
+184. An account stops needing a sign-in when the account signs in again (AC137), when an Owner removes the person's sign-in (AC97), when an Owner removes the person, or when the server leaves its J5 Connect (AC70).
+185. While a person's account needs a sign-in and the person isn't suspended, the person has one Inbox item for the server, whatever the person's level ([Inbox](inbox.md) AC30).
+186. The person's item says when the person's access ends. The person's item offers Sign in again.
+187. On web and desktop, Sign in again adds the sign-in the person already has, as AC50 adds one. So Sign in again confirms the account, lifts any suspension, and pairs no device.
+188. On the mobile app, Sign in again is the phone's sign-in of S28. That sign-in pairs the phone again as the same person.
+189. Over a route with no registered address, the person's item offers no Sign in again. The item says to open the server at the server's own address (AC78).
+190. When the person is the first owner, the item also says that the devices of AC56 keep working.
+191. While anyone else's account on a server needs a sign-in, and that person isn't suspended, every Owner of the server has one Inbox item for the server. The item lists each such person with the time that person's access ends ([Inbox](inbox.md) AC32).
+192. While a person isn't suspended, the People page shows the person's account that needs a sign-in as needing a sign-in, with the time the person's access ends.
+193. While a person's account needs a sign-in, the person's own row on the People page offers Sign in again, even while the person is suspended.
+
 ### Guests
 
 32. Upstream's guest link is offered only on a server that is joined to a J5 Connect and has a guest address.
@@ -567,6 +583,10 @@ Push has its own definition, [Push](push.md). Every criterion that was here move
     - A person is suspended, or a person's suspension is lifted.
 54. For now, once a day, where usage data is on, a server reports how many people the server has, how many of those people have an account, and how many don't.
 55. No report carries a name, an email, an issuer URL or an account id.
+
+#### A refresh refused for good
+
+194. Where usage data is on, a server reports each account whose refresh the J5 Connect refused for good (AC181). The report follows AC55.
 
 #### When no report is sent
 
@@ -705,6 +725,7 @@ flowchart TD
   what -->|"A person leaves the server"| S38["S38: nothing is shared with them"]
   what -->|"An Owner removes a person, or their sign-in"| S29b["S29: their next sign-in waits"]
   what -->|"A check finds an account a day unconfirmed, when the J5 Connect answered or on the 24th unanswered check in a row"| S27c["S27: the person is suspended"]
+  what -->|"A check gets invalid_grant for an account"| S43["S43: the person is asked to sign in again"]
 ```
 
 S40 and S41 are about reaching a server, not getting into a server. S42 is about what an Owner can hand to another person. So no chart leads to S40, S41 or S42.
@@ -1027,6 +1048,21 @@ Retired 2026-12-05: an invitation never adds access to someone already on the se
   - (b) The teammate keeps the last name the J5 Connect gave, as a local name. The teammate's devices that signed in with that sign-in ended, and so did any device paired from one of them. The teammate's devices that are paired with no sign-in keep working. From one of those devices, the teammate can add the sign-in back (S30).
 - **Criteria:** AC13, AC15, AC86, AC97, AC98; [People and access](people-and-access.md) AC49, AC70.
 
+#### S43. A refresh the J5 Connect refuses for good
+
+- **Start:** a teammate is a Collaborator on Website Redesign. The server's hourly check gets `invalid_grant` for the teammate's account.
+- **Steps:** either:
+  - (a) the teammate presses Sign in again in the Inbox; or
+  - (b) the teammate does nothing.
+- **Sees:**
+  - The teammate's Inbox has one item that says when access ends, with Sign in again.
+  - Every Owner's Inbox has one item that lists the teammate.
+  - On the People page, the teammate's row needs a sign-in.
+- **Outcome:**
+  - (a) The account is confirmed, and both items go. On web and desktop, no device is paired.
+  - (b) A day after the last confirmation, the teammate is suspended (S27). Both items go, and the suspension item takes over.
+- **Criteria:** AC181 to AC193; [Inbox](inbox.md) AC30 to AC33.
+
 ### Someone already on the server
 
 #### S30. Someone already on the server adds a sign-in
@@ -1198,3 +1234,4 @@ Retired 2026-12-05: an invitation never adds access to someone already on the se
 - 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)), with [People and access](people-and-access.md) owning the rules. A name change reaches the server at the next successful confirmation of the account, normally within the hour, or at the next sign-in. Only Owners see an invitation's label. `j5 pair` chooses an Owner with an account by email (S34, S42, and the charts' labels). A person whose account is cleared keeps the last name as a local name (S29, S36). S20 shows two people with one name apart by avatar, email on the card, and person id for agents.
 - 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server. The page says the person is already on the server, and to ask an Owner; an Owner changes access directly, never with a link. AC58, AC59 and AC99 rewritten; AC101, AC102, AC106, AC107 and AC112 to AC115 retired; AC171 to AC173 added; S21, S24 and S38 rewritten, S25 retired, and charts 4 and 5 changed. A server joined to no J5 Connect lets in no one but its Owners' own devices and, for now, devices people already have (AC8). The pages of a used and an ended invitation both offer no sign-in: AC109 rewritten, AC110 retired, S10 and S22 changed. A gateway address is a random `<adjective>-<noun>` name (AC174, AC175). In S4, the waiting page hands back to the app by itself. Criteria about invitations say "an account that isn't on the server yet" (AC22, AC99, AC100, AC103). A name refreshes at the next successful check, normally within the hour.
 - 2026-12-05 — a council's review, with Jackson's approval ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). For now, someone already on the server with no sign-in who uses an invitation becomes a second person, and an Owner removes the duplicate (AC176, S21 case c, chart 5). Adding a sign-in to yourself settles a waiting request and lifts a decline (AC177), and the waiting page's hint is a criterion (AC178). Turning the gateway on registers its address for sign-in (AC179), and the J5 Connect picks the gateway name (AC175). Deleting what an invitation opens ends the invitation (AC180). AC6, AC8, AC18, AC31, AC49, AC56, AC58, AC97, AC108, AC109, AC127, AC169 and AC173 rewritten; AC79 retired. The Definition's lines on failing open, joining and the gateway reworded. Scenarios S2, S4, S8, S9, S12, S15, S18, S20, S21, S23, S24, S29, S30, S34, S36, S37, S38, S40 and S42 brought in step, and the preamble lists every way a device gets in with no sign-in.
+- 2026-12-14 — Jackson approved, from the Outer Loop design package for [#1663](https://github.com/Jacksondr5/j5code/issues/1663), what happens when the J5 Connect refuses a check's refresh for good (`invalid_grant`). The server stops sending that refresh, and the 24-hour suspension is unchanged. The person gets an Inbox item with Sign in again, and Owners get one listing them. AC181 to AC194, S43 and a box in chart 6 added. Adding a sign-in (AC50) is how a person signs in again on web and desktop, so no device is paired.
