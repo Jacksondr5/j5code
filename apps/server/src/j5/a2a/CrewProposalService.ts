@@ -4,11 +4,10 @@ import type {
 } from "@t3tools/contracts/j5";
 import { CrewSeatHostOptions } from "@t3tools/contracts/j5";
 import * as Option from "effect/Option";
-import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
-import { callCrewSeat, crewSeatLink } from "./CrewSeatPeer.ts";
+import { callCrewSeat, crewSeatLink, crewSeatPeerServices } from "./CrewSeatPeer.ts";
 import { crewApprovalToken } from "./crewRuntimePreview.ts";
 import { EnvironmentId, MessageId } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -335,6 +334,7 @@ export const layer = Layer.effect(
     const ledger = yield* A2ALedger;
     const agents = yield* makeAgentPersonaLibrary;
     const escalations = yield* AgentPersonaEscalations;
+    const hostServices = yield* crewSeatPeerServices;
     // One resolution of a proposal at a time on this server, so an approval and a decline from
     // two devices cannot interleave; the store's compare-and-set from open decides the winner.
     const gates = yield* KeyedLock.make<string>();
@@ -756,6 +756,7 @@ export const layer = Layer.effect(
       });
       if (replaced.host !== undefined) {
         yield* stopOnHost(
+          hostServices,
           outcome.instance,
           { ...replaced, host: replaced.host },
           commandId,
@@ -991,14 +992,11 @@ export const layer = Layer.effect(
       captain: CrewCaptain,
       target: NonNullable<CrewProposalPreviewRequest["destinations"]>,
     ) {
-      const peers = yield* Effect.serviceOption(PeerRegistryService);
-      const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
-      const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-      const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+      const { peerClient, links, peers, environment } = hostServices;
       if (
         Option.isNone(peers) ||
         Option.isNone(links) ||
-        Option.isNone(peer) ||
+        Option.isNone(peerClient) ||
         Option.isNone(environment)
       )
         return { machines: [] };
@@ -1039,7 +1037,7 @@ export const layer = Layer.effect(
         },
         success: CrewSeatHostOptions,
       }).pipe(
-        Effect.provideService(PeerMcpClient.PeerMcpClient, peer.value),
+        Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
         Effect.mapError(operationError("reading the seat's project options")),
       );
       return { machines, hostOptions };
