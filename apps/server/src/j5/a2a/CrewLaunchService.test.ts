@@ -3826,7 +3826,19 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
         threadId: seatThread,
         project: { id: ProjectId.make("project:mac-app"), title: "Mac app" },
       };
-      const launched = yield* launcher.launchHostSeat(input);
+      const preview = yield* launcher.previewHostSeat(input);
+      assert.equal(preview.project, input.project.title);
+      assert.equal(preview.runtime.workspace?.type, "worktree");
+      const stale = yield* launcher
+        .launchHostSeat({
+          ...input,
+          previewToken: preview.token,
+          seat: { ...input.seat, instructions: "Updated" },
+        })
+        .pipe(Effect.flip);
+      assert.include(stale.message, "changed after preview");
+      assert.isNull(yield* crews.readHostSeat(seatThread));
+      const launched = yield* launcher.launchHostSeat({ ...input, previewToken: preview.token });
       assert.equal(launched.outcome.kind, "created");
       assert.equal(launched.agentDisplayName, definition.displayName);
       const created = (yield* Ref.get(commands)).filter(
@@ -3871,6 +3883,23 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
       // A person's pick runs as configured, but never above the link's own level: a custom seat
       // with no access set would get Full access, and the link here is below it.
       const custom = ThreadId.make("thread:j5:a2a:custom-seat");
+      const supervised = {
+        ...input,
+        captainServer: {
+          ...input.captainServer,
+          access: { runtimeMode: "approval-required" as const },
+        },
+        seat: { ...input.seat, name: "custom", agentId: null, instructions: "Check the changes." },
+        definition: undefined,
+      };
+      assert.equal(
+        (yield* launcher.previewHostSeat({ ...supervised, pick: "person" })).runtime.runtimeMode,
+        "full-access",
+      );
+      assert.equal(
+        (yield* launcher.previewHostSeat({ ...supervised, pick: "agent" })).runtime.runtimeMode,
+        "approval-required",
+      );
       const overLink = yield* launcher
         .launchHostSeat({
           ...input,
@@ -3985,6 +4014,16 @@ it.effect("a seat added on another machine is reserved here and made there", () 
     const calls: Array<Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]> = [];
     const answer = {
       linked: true,
+      preview: Effect.succeed({
+        token: "binding",
+        project: "Mac app",
+        runtime: {
+          seat: "sitter",
+          modelSelection: captain.thread.modelSelection,
+          runtimeMode: "full-access",
+          workspace: { type: "worktree", baseRef: "main", baseCommit: "a".repeat(40) },
+        },
+      }) as Effect.Effect<unknown, OrchestratorMcpFailure>,
       capabilities: ownPeerCapabilities as PeerCapabilities,
       next: Effect.succeed({ kind: "created", agent_display_name: "Builder" }) as Effect.Effect<
         unknown,
@@ -3995,6 +4034,19 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       Layer.mock(PeerMcpClient.PeerMcpClient)({
         call: (input) => {
           calls.push(input);
+          const { action, request } = input.arguments as {
+            action: string;
+            request: { seat: { name: string } };
+          };
+          if (action === "pin") return Effect.succeed({ baseCommit: "b".repeat(40) }) as never;
+          if (action === "roster") return Effect.succeed({ updated: true }) as never;
+          if (action === "preview")
+            return answer.preview.pipe(
+              Effect.map((raw) => {
+                const value = raw as { runtime: Record<string, unknown> };
+                return { ...value, runtime: { ...value.runtime, seat: request.seat.name } };
+              }),
+            ) as never;
           return answer.next as never;
         },
       }),
@@ -4081,9 +4133,11 @@ it.effect("a seat added on another machine is reserved here and made there", () 
           (command) => command.type === "thread.create" && command.threadId === sitter.threadId,
         ),
       );
-      const sent = calls[0]!;
+      assert.equal((calls[0]!.arguments as { action: string }).action, "preview");
+      const sent = calls[1]!;
       assert.equal(sent.tool, "j5_crew_seat");
       const request = (sent.arguments as { readonly request: Record<string, unknown> }).request;
+      assert.equal(request.preview_token, "binding");
       assert.equal(request.thread_id, sitter.threadId);
       assert.equal(request.project_id, "project:mac-app");
       assert.equal(
@@ -4107,8 +4161,72 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       assert.equal(sitter.agentDisplayName, BUILT_IN_AGENT_PERSONAS.builder.displayName);
       assert.equal((yield* findPeerRoute(sql, sitter.participantId))?.environmentId, mac);
 
+      const remote = {
+        name: "second",
+        agentId: "builder",
+        reason: "Runs the build",
+        workspace: { type: "worktree" as const, baseRef: "main" },
+        host: sitter.host!,
+      };
+      assert.deepStrictEqual(yield* launcher.pinWorkspaces(captain, [remote]), [
+        { ...remote.workspace, baseCommit: "b".repeat(40) },
+      ]);
+      const mixed = yield* launcher.launch({
+        providerSessionId: "session",
+        requestKey: "mixed",
+        pick: "person",
+        captain,
+        displayName: "Mixed",
+        seats: [
+          { ...remote, name: "initial" },
+          { name: "local", agentId: "critic", workspace: { type: "shared" }, reason: "Reviews" },
+        ],
+        brief: "Review the build.",
+      });
+      assert.deepStrictEqual(
+        mixed.seats.map(({ kind }) => kind),
+        ["created", "created"],
+      );
+      const old = mixed.instance.members.find(({ seatName }) => seatName === "local")!;
+      const replace = (requestKey: string) =>
+        launcher.addSeats({
+          providerSessionId: "session",
+          requestKey,
+          pick: "agent",
+          captain,
+          instance: mixed.instance,
+          seats: [remote],
+          replacement: { seatName: old.seatName },
+        });
+      const created = answer.next;
+      answer.next = Effect.succeed({
+        kind: "not_created",
+        agent_display_name: "Builder",
+        detail: "Branch changed.",
+      });
+      const failed = yield* replace("failed-swap");
+      assert.equal(failed.seats[0]?.kind, "not_created");
+      assert.deepStrictEqual(
+        (yield* crews.read(mixed.instance.id))?.members,
+        mixed.instance.members,
+      );
+      answer.next = created;
+      const swapped = yield* replace("successful-swap");
+      assert.equal(swapped.instance.replaced?.[0]?.threadId, old.threadId);
+      assert.equal(
+        swapped.instance.members.find(({ seatName }) => seatName === "second")?.host?.environmentId,
+        mac,
+      );
+      const lastLaunch = calls.findLast(
+        (call) => (call.arguments as { action: string }).action === "launch",
+      )!;
+      const replacementBrief = (lastLaunch.arguments as { request: { crew: { brief: string } } })
+        .request.crew.brief;
+      assert.include(replacementBrief, old.threadId);
+      assert.include(replacementBrief, "environment:work");
+      const validPreview = answer.preview;
       // Refused there: nothing was made, so the row goes.
-      answer.next = Effect.fail(
+      answer.preview = Effect.fail(
         new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: JSON.stringify({
@@ -4129,7 +4247,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       );
 
       // Blocked there under the id sent: noted here to ask about, and its grant goes back there.
-      answer.next = Effect.failSync(
+      answer.preview = Effect.failSync(
         () =>
           new OrchestratorMcpFailure({
             code: "orchestration_error",
@@ -4166,6 +4284,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       );
       answer.linked = true;
 
+      answer.preview = validPreview;
       // Unanswered: the seat may exist there, so it stays for its follower to settle.
       answer.next = Effect.fail(
         new OrchestratorMcpFailure({
