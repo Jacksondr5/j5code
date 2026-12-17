@@ -7,6 +7,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
   OrchestratorMcpFailure,
+  OrchestrationV2ThreadShell,
   EnvironmentId,
   ProjectId,
   ProviderDriverKind,
@@ -26,6 +27,8 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import { agentThreadShell } from "../test-support/threadShell.ts";
 
 import { makeAgentPersonaLibrary } from "../agents/agentPersonaLibrary.ts";
 import { BUILT_IN_AGENT_PERSONAS, type AgentPersonaDefinition } from "../agents/agentPersonas.ts";
@@ -4006,7 +4009,25 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
 it.effect("a seat added on another machine is reserved here and made there", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;
+    const [a, b, c] = ["gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna"] as const;
+    const entry = (model: string) => ({
+      instanceId: ProviderInstanceId.make("codex"),
+      model,
+      options: [{ id: "reasoningEffort", value: "high" }],
+    });
+    const reviewer: AgentPersonaDefinition = {
+      ...BUILT_IN_AGENT_PERSONAS.scout,
+      id: "reviewer",
+      independentReviewer: true,
+      modelRoute: [entry(a), entry(b)],
+    };
+    const historyReviewer = {
+      ...reviewer,
+      id: "history-reviewer",
+      modelRoute: [entry(b), entry(c)],
+    };
     const codex = provider("codex", "codex", [
+      { slug: c, options: ["high"] },
       { slug: "gpt-5.6-sol", options: ["high"] },
       { slug: "gpt-5.6-terra", options: ["high"] },
     ]);
@@ -4036,8 +4057,15 @@ it.effect("a seat added on another machine is reserved here and made there", () 
           calls.push(input);
           const { action, request } = input.arguments as {
             action: string;
-            request: { seat: { name: string } };
+            request: { seat: { name: string }; thread_id: string; skip_reviewer: boolean };
           };
+          if (action === "authors") {
+            const builder = request.thread_id === "thread:remote-builder";
+            return Effect.succeed({
+              models: builder ? [a, b] : request.skip_reviewer ? [] : [b],
+              partlyUnknown: builder,
+            }) as never;
+          }
           if (action === "pin") return Effect.succeed({ baseCommit: "b".repeat(40) }) as never;
           if (action === "roster") return Effect.succeed({ updated: true }) as never;
           if (action === "preview")
@@ -4068,7 +4096,13 @@ it.effect("a seat added on another machine is reserved here and made there", () 
     const layer = crewLaunchLayer.pipe(
       Layer.provideMerge(dependencies(commands, [codex])),
       Layer.provideMerge(Layer.succeedContext(context)),
-      Layer.provideMerge(personaLibraryLayer("j5-crew-add-host-", launchablePersonas)),
+      Layer.provideMerge(
+        personaLibraryLayer("j5-crew-add-host-", [
+          ...launchablePersonas,
+          reviewer,
+          historyReviewer,
+        ]),
+      ),
       Layer.provideMerge(linked),
       Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     );
@@ -4168,6 +4202,103 @@ it.effect("a seat added on another machine is reserved here and made there", () 
         workspace: { type: "worktree" as const, baseRef: "main" },
         host: sitter.host!,
       };
+      const encodeShell = Schema.encodeSync(
+        Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadShell)),
+      );
+      const remoteMember = (seatName: string, model: string) => {
+        const threadId = ThreadId.make(`thread:${seatName}`);
+        return {
+          ...sitter,
+          seatName,
+          threadId,
+          participantId: participantIdForThread(threadId),
+          hostFollow: {
+            shellJson: encodeShell({
+              ...agentThreadShell(threadId, "completed"),
+              modelSelection: entry(model),
+            }),
+            notStarted: false,
+            readAt: DateTime.formatIso(createdAt),
+            goneAt: null,
+            goneReason: null,
+            toldRunId: null,
+            runOrdinal: 1,
+          },
+        };
+      };
+      const review = {
+        name: "review",
+        agentId: reviewer.id,
+        workspace: { type: "shared" as const },
+        reason: "Reviews",
+      };
+      const previous = remoteMember("previous", b);
+      const existing = {
+        ...instance,
+        members: [previous],
+        replaced: [
+          {
+            ...remoteMember("original", b),
+            replacedBySeat: previous.seatName,
+            replacedByParticipantId: previous.participantId,
+            replacedAt: DateTime.formatIso(createdAt),
+          },
+        ],
+      };
+      // Neither current nor replaced reviewers wrote the builder's work.
+      const [defaultReview] = yield* launcher.resolveSeats(
+        captain,
+        [
+          review,
+          {
+            ...review,
+            name: "writer",
+            agentId: null,
+            instructions: "Build",
+            modelSelection: entry(a),
+          },
+        ],
+        "person",
+        existing,
+      );
+      const [namedReview] = yield* launcher.resolveSeats(
+        captain,
+        [{ ...review, reviews: ["previous"] }],
+        "person",
+        existing,
+      );
+      // The builder's shell shows A, its delegate ran B, and a native child hid its model.
+      const written = { ...instance, members: [remoteMember("remote-builder", a)] };
+      const [history] = yield* launcher.resolveSeats(
+        captain,
+        [{ ...review, agentId: historyReviewer.id }],
+        "agent",
+        written,
+      );
+      const [away] = yield* launcher.resolveSeats(
+        captain,
+        [{ ...remote, agentId: historyReviewer.id }],
+        "person",
+        written,
+      );
+      assert.deepStrictEqual(
+        {
+          defaultModel: defaultReview!.modelSelection.model,
+          namedAuthors: namedReview!.assignment?.reviewIndependence?.authorModels,
+          historyModel: history!.modelSelection.model,
+          outcome: history!.assignment?.reviewIndependence?.outcome,
+          sentModels: away!.remote?.request.review_author_models,
+          sentUnknown: away!.remote?.request.review_authors_partly_unknown,
+        },
+        {
+          defaultModel: b,
+          namedAuthors: [b],
+          historyModel: c,
+          outcome: "unknown-authors",
+          sentModels: [a, b],
+          sentUnknown: true,
+        },
+      );
       assert.deepStrictEqual(yield* launcher.pinWorkspaces(captain, [remote]), [
         { ...remote.workspace, baseCommit: "b".repeat(40) },
       ]);
