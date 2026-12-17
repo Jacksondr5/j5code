@@ -46,12 +46,10 @@ export const AuthorThreads = Schema.Array(ThreadId)
  */
 export const J5DelegateTaskInput = Schema.Struct({
   ...OrchestratorMcpDelegateTaskInput.fields,
-  persona: Schema.optional(
-    AgentPersonaId.annotate({
-      description:
-        "Persona ID to run the child as, taken from an @persona:ID mention or the Settings → Agent Setup library. The server applies its instructions, model route, reasoning, and runtime policy. Omit target and runtimeMode when passing persona, except target.environmentId to run it on a peered J5 machine.",
-    }),
-  ),
+  persona: Schema.optional(AgentPersonaId).annotate({
+    description:
+      "Persona ID to run the child as, taken from an @persona:ID mention or the Settings → Agent Setup library. The server applies its instructions, model route, reasoning, and runtime policy. Omit target and runtimeMode when passing persona, except target.environmentId to run it on a peered J5 machine.",
+  }),
   authorThreads: Schema.optional(AuthorThreads),
   allow_once: Schema.optional(AllowOnceInput),
 });
