@@ -5,6 +5,7 @@ import { serializeComposerMessageForServer } from "./composerContext";
 
 import {
   buildProjectThreadStartTurnInput,
+  deriveThreadTitleFromPrompt,
   type ProjectThreadStartTurnSpec,
 } from "./projectThreadStartTurn";
 
@@ -69,35 +70,39 @@ describe("project thread title", () => {
     expect(relaunched.message.text).toBe(wire.text);
     expect(relaunched.message.attachments).toEqual(uploadedAttachments);
   });
-});
 
-describe("saved agent launch", () => {
-  const spec = {
-    projectId: ProjectId.make("project"),
-    projectCwd: "/workspace",
-    threadId: "new-thread",
-    commandId: "command",
-    messageId: "message",
-    createdAt: "2026-09-20T00:00:00Z",
-    text: "Review this",
-    uploadedAttachments: [],
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
-    runtimeMode: "full-access" as const,
-    interactionMode: "default" as const,
-    workspaceMode: "local" as const,
-    branch: null,
-    worktreePath: null,
-    startFromOrigin: false,
-    worktreeBranchName: "unused",
-  };
+  it("starts a worktree of a plain project folder from each repository's default branch", () => {
+    const input = buildProjectThreadStartTurnInput({
+      projectId: ProjectId.make("project"),
+      projectCwd: "/workspace",
+      threadId: "thread",
+      commandId: "command",
+      messageId: "message",
+      createdAt: "2026-09-04T00:00:00Z",
+      text: "Fix the build",
+      uploadedAttachments: [],
+      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      workspaceMode: "worktree",
+      branch: null,
+      worktreePath: null,
+      startFromOrigin: false,
+      worktreeRepositories: ["/workspace/api"],
+      worktreeBranchName: "t3/new",
+    });
 
-  it("requests the saved agent only when the draft chose one", () => {
-    expect(
-      buildProjectThreadStartTurnInput({ ...spec, agentPersonaId: "critic" }).bootstrap.createThread
-        .agentPersona,
-    ).toEqual({ personaId: "critic" });
-    expect(buildProjectThreadStartTurnInput(spec).bootstrap.createThread).not.toHaveProperty(
-      "agentPersona",
+    expect(input.bootstrap.prepareWorktree).toEqual({
+      projectCwd: "/workspace",
+      baseBranch: "HEAD",
+      branch: "t3/new",
+      repositories: [{ path: "/workspace/api" }],
+    });
+  });
+
+  it("shortens a long prompt without splitting an emoji", () => {
+    expect(deriveThreadTitleFromPrompt(`${"a".repeat(68)}😀 and the rest of the prompt`)).toBe(
+      `${"a".repeat(68)}...`,
     );
   });
 });

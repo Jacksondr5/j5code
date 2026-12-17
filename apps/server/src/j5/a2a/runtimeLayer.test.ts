@@ -48,6 +48,10 @@ import * as ServerConfig from "../../config.ts";
 import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import { ProjectSetupScriptRunner } from "../../project/ProjectSetupScriptRunner.ts";
+import * as MilestoneHub from "../../milestones/MilestoneHub.ts";
+import { TaskFolders } from "../../workspace/TaskFolders.ts";
+import { FeedbackStore } from "../../feedback/FeedbackStore.ts";
+import { Workflows } from "../../workflows/Workflows.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import { ModelManifest } from "../../provider/ModelManifest.ts";
 import { ProviderInstanceRegistry } from "../../provider/ProviderInstanceRegistry.ts";
@@ -146,7 +150,7 @@ const measureNestedRuntimeBuilds = (nested: "http" | "mcp") =>
           Layer.provide(Layer.mock(OrchestratorV2)({})),
           Layer.provide(Layer.mock(EffectOutboxV2)({ listByCommandId: () => Effect.succeed([]) })),
           Layer.provide(archiveDependencies),
-          Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+          Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(false) })),
           Layer.provide(Layer.mock(ProjectService)({})),
           Layer.provide(Layer.mock(GitWorkflowService)({})),
           Layer.provide(Layer.mock(GitVcsDriver)({})),
@@ -296,6 +300,10 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
                 }),
                 Layer.mock(ProjectService)({}),
                 Layer.mock(ProjectSetupScriptRunner)({}),
+                Layer.mock(TaskFolders)({}),
+                Layer.mock(FeedbackStore)({}),
+                Layer.mock(Workflows)({}),
+                MilestoneHub.layer,
                 Layer.mock(ProviderRegistry)({}),
                 Layer.mock(ProviderAdapterRegistryV2)({}),
                 Layer.mock(ScheduledTaskService)({}),
@@ -322,7 +330,7 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
               ),
             ),
             Layer.provide(archiveDependencies),
-            Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+            Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(false) })),
             Layer.provide(
               ServerConfig.layerTest(process.cwd(), {
                 prefix: "j5-a2a-production-runtime-",

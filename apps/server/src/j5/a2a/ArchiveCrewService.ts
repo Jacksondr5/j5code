@@ -1,4 +1,4 @@
-import { CommandId, ThreadId } from "@t3tools/contracts";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -17,7 +17,6 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
-import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import {
   AgentCrewInstanceService,
   crewArchiveThreads,
@@ -39,10 +38,12 @@ import {
   seatEnded,
 } from "./CrewSeatPeer.ts";
 import { CrewWorktrees, type CrewSeatSession } from "./CrewWorktrees.ts";
+import { lifecycleCommandId, lifecycleId } from "./spawnIds.ts";
 
 const TOKEN_VERSION = "j5-crew-archive-confirmation/v1" as const;
 const TOKEN_SECRET_NAME = "j5-a2a-archive-confirmation-v1";
 const TOKEN_SECRET_BYTES = 32;
+const ARCHIVED_NOTE_SESSION = "crew-archived-by-person";
 
 /** One member's consequences, keyed by seat so the Captain can see who is waiting on whom. */
 const ArchiveCrewMemberFacts = Schema.Struct({
@@ -341,7 +342,6 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const archiveAgent = yield* ArchiveAgentService;
     const crews = yield* AgentCrewInstanceService;
-    const playbooks = yield* PlaybookStore;
     const worktrees = yield* CrewWorktrees;
     const secrets = yield* ServerSecretStore;
     const secret = secrets
@@ -598,9 +598,6 @@ export const layer = Layer.effect(
             callerParticipantId: input.callerParticipantId,
           });
 
-        // Archiving a Crew ends its playbook run. Idempotent, and also on the already-archived
-        // retry, so a crash between the cancel and the retired stamp is repaired.
-        const cancelPlaybookRun = playbooks.cancelForCrew(instance.id).pipe(Effect.orDie);
         const { facts, delegatingElsewhere, unansweredElsewhere, endedElsewhere } =
           yield* readFacts(instance);
         // A seat whose host's answer ended it is no longer followed from here on, and isn't asked again.
@@ -617,7 +614,6 @@ export const layer = Layer.effect(
           instance.archivedAt !== null &&
           facts.members.every((member) => member.alreadyArchived || member.neverCreated)
         ) {
-          yield* cancelPlaybookRun;
           return {
             status: "already_archived" as const,
             members: facts.members.map((member) => {
@@ -774,7 +770,6 @@ export const layer = Layer.effect(
             );
           results.push({ seatName: member.seatName, participantId: member.participantId, result });
         }
-        yield* cancelPlaybookRun;
         yield* crews
           .markArchived(instance.id, input.archivedAt, { withCaptain: input.withCaptain === true })
           .pipe(Effect.orDie);
@@ -789,12 +784,55 @@ export const layer = Layer.effect(
       (unit, input) => crews.serialize(input.crewInstanceId, unit),
     );
 
+    /**
+     * The Captain didn't make this archive, so it would otherwise plan around seats that are gone.
+     * Queued behind its running turn like J5's other notices; ids derive from the archive stamp.
+     */
+    const noteToCaptain = Effect.fn("j5.a2a.archiveCrew.noteToCaptain")(function* (
+      crew: ReturnType<typeof approvalCrew>,
+    ) {
+      if (Option.isNone(threads)) return;
+      const stable = {
+        providerSessionId: ARCHIVED_NOTE_SESSION,
+        requestKey: `${crew.crewInstanceId}:${crew.archivedAt}`,
+      };
+      yield* threads.value
+        .dispatch({
+          type: "message.dispatch",
+          createdBy: "system",
+          creationSource: "server",
+          commandId: lifecycleCommandId({ ...stable, operation: "crew-archived" }),
+          threadId: crew.captainThreadId,
+          messageId: MessageId.make(
+            lifecycleId({ ...stable, kind: "message", operation: "crew-archived" }),
+          ),
+          text: `The person archived your Crew ${crew.crewName} (${crew.crewInstanceId}).`,
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+        })
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("J5 Crew archive note to the Captain failed", {
+              crewInstanceId: crew.crewInstanceId,
+              cause,
+            }),
+          ),
+        );
+    });
+
     // After the unit's step commits and its lock is released, so a slow check or removal holds
     // nothing. Also on the already-archived replay: a worktree kept because a session was still
     // open, or because a check failed, gets another look when the archive is asked for again.
     const archive: ArchiveCrewServiceShape["archive"] = Effect.fn("j5.a2a.archiveCrew.archive")(
       function* (input) {
         const { seats, sessions, crew, ...outcome } = yield* archiveUnit(input);
+        // The person's archive, not the cascade that archives the Captain with its Crew.
+        if (
+          outcome.status === "archived" &&
+          input.callerParticipantId === null &&
+          input.withCaptain !== true
+        )
+          yield* noteToCaptain(crew);
         // Each seat's session is closed before the cleanup looks for one open in its worktree.
         yield* worktrees.closeSessions(sessions);
         const removed = yield* worktrees.cleanup({ seats, crew });

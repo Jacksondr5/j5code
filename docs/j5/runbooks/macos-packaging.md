@@ -12,8 +12,10 @@ is configured. GitHub Actions builds use the J5 repository.
 
 ## Prerequisites
 
-- Apple Silicon Mac with Xcode Command Line Tools.
-- `fnm`, Node from `.nvmrc`, and pnpm `11.10.0`.
+- Apple Silicon Mac with Xcode 26 or later. The build compiles the Apple Speech helper, which
+  dictation uses on macOS 26, against the macOS 26 SDK, and stops with "Building the Apple Speech
+  helper requires Xcode 26 or later" when it can't.
+- `fnm`, Node from `.nvmrc`, and pnpm `12.14.0`.
 - `rustup`; entering the repository selects Rust `1.95.0` from `rust-toolchain.toml` without
   changing the machine's default toolchain.
 - A clean J5 checkout on the reviewed `j5/main` pin.
@@ -30,8 +32,8 @@ pnpm dist:desktop:dmg:arm64 --adhoc-sign --output-dir release-j5
 The output is `release-j5/J5-Code-<version>-arm64.dmg` plus the matching ZIP. No certificate,
 Apple account, or signing secret is required.
 
-Do not insert a standalone `--` before the build flags. With pnpm `11.10.0`, that separator is
-forwarded to this script as a positional argument instead of being removed.
+Do not insert a standalone `--` before the build flags. With the repository's pnpm version,
+that separator is forwarded to this script as a positional argument instead of being removed.
 
 ## Verify
 
@@ -300,9 +302,7 @@ not deploy relay or Vercel services.
 The install one-liner (`https://github.com/Jacksondr5/j5code/releases/latest/download/install.sh`),
 `j5 update`, the background service, and desktop SSH remote launch all download from these releases.
 J5 no longer publishes to npm. The CLI executable is `j5`; its workspace name remains `t3` to preserve
-upstream task references and Effect service identifiers. The archive's program is `j5`, with a `t3`
-link beside it so a server from before the rename can run the update check that tells it to use
-`j5 update`.
+upstream task references and Effect service identifiers. The archive's program is `j5`.
 
 `J5 Signed macOS Build` builds an Apple Silicon DMG and ZIP on a GitHub-hosted macOS runner,
 signs with Developer ID, and notarizes the app. It verifies the mounted app's identity (J5 Code, or

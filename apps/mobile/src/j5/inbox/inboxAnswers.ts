@@ -176,9 +176,10 @@ export function useInboxAnswers(input: {
   );
   const attempts = useRef(new Map<string, HumanInboxAnswerAttempt>());
 
-  const answer = async (item: PresentedHumanInboxItem) => {
+  const answer = async (item: PresentedHumanInboxItem, decision?: string) => {
     const itemKey = scopedInboxItemKey(item);
-    const message = answers[itemKey] ?? "";
+    const draft = answers[itemKey] ?? "";
+    const message = decision ?? draft;
     if (message.length === 0 || !item.sourceReady) return;
     const ready = readyAnswerAttachments(item);
     if ("blocked" in ready) {
@@ -187,7 +188,7 @@ export function useInboxAnswers(input: {
     }
     const keep = keepForPersonScopes(personScopes);
     for (const key of attempts.current.keys()) if (!keep(key)) attempts.current.delete(key);
-    setSentText(message);
+    setSentText(draft);
     await submitHumanInboxAnswer({
       item,
       message,

@@ -50,11 +50,13 @@ const URGENCY = {
 } as const;
 
 /**
- * A Captain's open asks to the person, for its thread's carousel: the Inbox's own asks, answered
- * through the same command, so answering here or there closes the one Exchange (Crews:
- * adjudication request). Null when there are none, or this connection may not answer.
+ * A Captain's asks or a Playbook owner's decisions, answered through the same Exchange as the Inbox.
  */
-export function useCaptainQuestions(environmentId: EnvironmentId, threadId: ThreadId) {
+export function useCaptainQuestions(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  captain: boolean,
+) {
   const openSources = useAtomValue(openInboxSourcesAtom);
   const answeredSources = useAtomValue(answeredInboxSourcesAtom);
   const ofThisEnvironment = (items: ReturnType<typeof mergeHumanInboxSources>) =>
@@ -69,13 +71,14 @@ export function useCaptainQuestions(environmentId: EnvironmentId, threadId: Thre
   const access = useAtomValue(j5Sharing.connectionAccess(environmentId));
   // An ask that closed while the person had typed into it stays, with who answered (Inbox AC17).
   const asks = adjudicationAsks({
+    includeOrdinaryAsks: captain && mayAnswer,
     items: answers.shownItems,
     refused: [],
     threadId,
     hasWords: () => true,
   });
-  if (!mayAnswer || asks.length === 0) return null;
-  return { asks, answers, ownName: access?.kind === "person" ? access.name : null };
+  if (asks.length === 0) return null;
+  return { asks, answers, mayAnswer, ownName: access?.kind === "person" ? access.name : null };
 }
 
 export type CaptainQuestions = NonNullable<ReturnType<typeof useCaptainQuestions>>;
@@ -305,9 +308,9 @@ export function QuestionPanel(props: {
             closedText={closedText}
             sending={sending}
             busy={delivering && !sending}
-            canAnswer={shown.sourceReady}
+            canAnswer={shown.sourceReady && questions.mayAnswer}
             error={answers.errorFor(shown)}
-            onAnswer={() => void answers.answer(shown)}
+            onAnswer={(decision) => void answers.answer(shown, decision)}
             onFocusChange={props.onInputFocusChange}
             footer={footer}
           />

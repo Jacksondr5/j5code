@@ -337,13 +337,13 @@ export interface StartSpawnBriefInput {
 
 export interface SpawnWorkspaceServiceShape {
   /**
-   * Reads the project's repository from where the caller works: its worktrees, the live branch
-   * of each existing worktree a choice names, its local branches when asked, and whether the
-   * named base refs exist. Everything that binds a workspace uses this. Shared choices don't.
+   * Reads the project's repository from its root, since cleanup may have removed the caller's
+   * worktree: its worktrees, the live branch of each existing worktree a choice names, its local
+   * branches when asked, and whether the named base refs exist. Everything that binds a workspace
+   * uses this. Shared choices don't.
    */
   readonly inspect: (caller: {
     readonly projectId: ProjectId;
-    readonly worktreePath: string | null;
     /** Existing worktrees the choices name, whose branch is read live (see `namedWorktreePaths`). */
     readonly existingWorktreePaths: ReadonlyArray<string>;
     /** Read every local branch, to refuse a new branch name that exists. */
@@ -358,8 +358,9 @@ export interface SpawnWorkspaceServiceShape {
   }) => Effect.Effect<SpawnCheckout>;
   /**
    * What the roster card offers: the caller's branch, the directory its branch picker searches,
-   * and the project's worktrees. Read through upstream's ref cache, since nothing is bound from it; an
-   * unreadable repository offers none.
+   * and the project's worktrees, falling back to the project root's when the caller's worktree is
+   * gone. Read through upstream's ref cache, since nothing is bound from it; an unreadable
+   * repository offers none.
    */
   readonly workspaceOptions: (caller: {
     readonly projectId: ProjectId;
@@ -439,14 +440,13 @@ const make = Effect.gen(function* () {
 
   /** Every worktree listRefs knows, other than the main checkout, with the branch it reports. */
   const listWorktrees = Effect.fn("j5.spawnWorkspace.listWorktrees")(function* (
-    cwd: string,
     workspaceRoot: string,
   ) {
     // Refreshed, so changes from an agent's shell show up once upstream's few-second refresh
     // coalescing has passed rather than after its longer snapshot TTL; the later pages come from
     // that refreshed snapshot.
     const first = yield* git.listRefs({
-      cwd,
+      cwd: workspaceRoot,
       refKind: "local",
       limit: BRANCH_PAGE,
       refresh: true,
@@ -455,7 +455,12 @@ const make = Effect.gen(function* () {
     // Pages come from one cached snapshot per repository, so reading every worktree is cheap.
     const refs = [...first.refs];
     for (let cursor = first.nextCursor; cursor !== null;) {
-      const page = yield* git.listRefs({ cwd, refKind: "local", cursor, limit: 200 });
+      const page = yield* git.listRefs({
+        cwd: workspaceRoot,
+        refKind: "local",
+        cursor,
+        limit: 200,
+      });
       refs.push(...page.refs);
       cursor = page.nextCursor;
     }
@@ -477,7 +482,7 @@ const make = Effect.gen(function* () {
     | { readonly kind: "unreachable"; readonly problem: string };
 
   /**
-   * The commit a base means, from where the caller works: its saved pin while that commit exists,
+   * The commit a base means: its saved pin while that commit exists,
    * else the ref now (from origin, origin's, fetched now). Missing when nothing resolves, and
    * unreachable when the fetch fails, rather than pinning a stale ref the person didn't choose.
    */
@@ -524,12 +529,11 @@ const make = Effect.gen(function* () {
 
   const inspect: SpawnWorkspaceServiceShape["inspect"] = Effect.fn("j5.spawnWorkspace.inspect")(
     function* (caller) {
-      const workspaceRoot = yield* projectRoot(caller.projectId);
-      const cwd = caller.worktreePath ?? workspaceRoot;
+      const cwd = yield* projectRoot(caller.projectId);
       // Membership comes from upstream's ref snapshot, which coalesces refreshes for 5 seconds,
       // so a worktree an agent's shell created under 5s ago may be refused once; retrying shortly
       // after finds it. What a seat or spawn binds, its branch, is read live below.
-      const listed = yield* listWorktrees(cwd, workspaceRoot);
+      const listed = yield* listWorktrees(cwd);
       if (listed === null) return yield* Effect.fail("the project is not a git repository");
       const wanted = new Set(caller.existingWorktreePaths.map(worktreePathKey));
       const worktrees = yield* Effect.forEach(listed.worktrees, (worktree) =>
@@ -579,12 +583,17 @@ const make = Effect.gen(function* () {
   )(
     function* (caller) {
       const workspaceRoot = yield* projectRoot(caller.projectId);
-      const cwd = caller.worktreePath ?? workspaceRoot;
-      const listed = yield* listWorktrees(cwd, workspaceRoot);
+      const listed = yield* listWorktrees(workspaceRoot);
       if (listed === null) return NO_WORKSPACE_OPTIONS;
+      const own = listed.worktrees.find(
+        (worktree) =>
+          caller.worktreePath !== null && worktree.path === worktreePathKey(caller.worktreePath),
+      );
       return {
-        currentBranch: listed.first.refs.find((ref) => ref.current)?.name ?? null,
-        cwd,
+        currentBranch: own
+          ? own.branch
+          : (listed.first.refs.find((ref) => ref.current)?.name ?? null),
+        cwd: own?.path ?? workspaceRoot,
         worktrees: listed.worktrees,
       };
     },

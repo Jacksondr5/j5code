@@ -4,7 +4,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { PLAYBOOK_MAX_BYTES, type PlaybookSource } from "@t3tools/contracts/j5";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { MoreHorizontalIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useState } from "react";
 import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
@@ -83,6 +83,7 @@ function PlaybookLibrary({
   label: string;
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
     (project) => project.environmentId === environmentId,
@@ -118,6 +119,13 @@ function PlaybookLibrary({
     source: PlaybookSource;
     destination: EnvironmentId;
   } | null>(null);
+  const overridesFolder =
+    copyTarget?.source.kind === "folder" &&
+    copyTarget.destination === environmentId &&
+    copyTarget.targetName.trim() === copyTarget.name;
+  const canSaveDestination = useAtomValue(
+    j5Environment.savePlaybook.permissionAtom(copyTarget?.destination ?? environmentId),
+  );
   const folderPaths = (sources.data?.folders ?? []).flatMap((entry) =>
     entry.source.kind === "folder" ? [entry.source.path] : [],
   );
@@ -153,7 +161,11 @@ function PlaybookLibrary({
     if (exported._tag === "Failure") throw squashAtomCommandFailure(exported);
     const result = await save({
       environmentId: target.destination,
-      input: { name: target.targetName.trim(), yaml: exported.value.yaml },
+      input: {
+        name: target.targetName.trim(),
+        yaml: exported.value.yaml,
+        ...(overridesFolder ? { overrideFolder: true } : {}),
+      },
     });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     toastManager.add({
@@ -293,6 +305,7 @@ function PlaybookLibrary({
                       ? ` · ${project ? gt("From {project}", { project: project.title }) : gt("From project")}`
                       : ""}
                     {playbook.overridesLibrary ? ` · ${gt("Overrides library copy")}` : ""}
+                    {playbook.overridesFolder ? ` · ${gt("Overrides team folder")}` : ""}
                   </span>
                   {playbook.issue ? (
                     <p role="alert" className="text-destructive">
@@ -512,7 +525,7 @@ function PlaybookLibrary({
             <DialogPanel>
               <ol className="space-y-2 text-sm">
                 {detail.steps.map((step, index) => (
-                  <li key={step.id}>{playbookStepLabel(step, index)}</li>
+                  <li key={step.id}>{playbookStepLabel(step, index, messages)}</li>
                 ))}
               </ol>
             </DialogPanel>
@@ -615,6 +628,14 @@ function PlaybookLibrary({
                 </DialogDescription>
               </DialogHeader>
               <DialogPanel>
+                {overridesFolder ? (
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    <T>
+                      The library copy hides later updates from the team folder. Removing the
+                      library copy restores the team version.
+                    </T>
+                  </p>
+                ) : null}
                 <Input
                   autoFocus
                   aria-label={gt("Name for the copied playbook")}
@@ -639,7 +660,10 @@ function PlaybookLibrary({
                 >
                   <T>Cancel</T>
                 </Button>
-                <Button type="submit" disabled={busy || !copyTarget.targetName.trim()}>
+                <Button
+                  type="submit"
+                  disabled={busy || !canSaveDestination || !copyTarget.targetName.trim()}
+                >
                   <T context="verb, button that copies the playbook">Copy</T>
                 </Button>
               </DialogFooter>

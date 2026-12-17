@@ -19,7 +19,7 @@ Crew composition, Playbook steps, workflow gates, and lifecycle automation remai
 ## User-authored library
 
 - Settings → Agent Setup offers **Create persona**, which authors a personal persona (name, stable ID, description, markdown instructions, access level, an ordered model list) and stores it as an imported definition of the selected environment; the server supplies the remaining contract fields. It also offers one **Import** menu with **Persona file** (one YAML definition) and **Folder** (all YAML definitions, including subfolders). The selected files are copied into the selected environment, so the same flow works remotely. Up to 50 files of 64 KiB each are validated as one atomic batch.
-- Imported agents can be edited in Settings: name, description, instructions, access level, ordered model entries with reasoning settings, and the independent-reviewer flag. Agents edit them, and folder agents, through an Owner-approved draft ([Editing in conversation](#editing-in-conversation)). Any listed agent, including removed folder sources, can be duplicated into a personal agent or exported as YAML. Changes apply only to the imported copy and future launches, preserve enabled state, and reject stale concurrent edits.
+- Imported agents can be edited in Settings: name, description, instructions, access level, ordered model entries with reasoning settings, Claude compaction per instance, and the independent-reviewer flag. Agents can propose edits to imported and folder personas through an [Owner-approved draft](#editing-in-conversation), which preserves Claude compaction settings. Any listed agent, including removed folder sources, can be duplicated into a personal agent or exported as YAML. Changes apply only to the imported copy and future launches, preserve enabled state, and reject stale concurrent edits.
 - Every listed agent has an environment-local **On/Off** setting, including folder definitions. New imports start enabled; disabling prevents new launches and keeps the entry visible. Replacement imports preserve the setting; removing an import clears it. Source ids are disabled through a separate state file that never touches their files. Running tasks retain their snapshots.
 - UI imports show a confirmation for existing IDs: each conflicting agent has a replacement toggle. Cancel imports nothing; Import selected imports new agents and overwrites only the selected existing definitions, including local edits, while preserving enabled state and saved tasks. Toggled-off agents are skipped throughout the import. New or changed conflicts require fresh confirmation. Duplicate IDs within a selection fail the batch. The trash action removes the imported copy and excludes any underlying source definition, without altering running tasks. Removed source definitions stay listed as **Removed** with a **Restore** action, so removal from Settings is reversible without any file. Source edits require reimporting unless the server reads that folder directly through configuration.
 - A library combines imported copies with optional source folders on the selected environment's filesystem. Definitions are plain YAML files with markdown instruction content, editable and shareable through ordinary editors and git. Git is optional. Loading never clones, pulls, pushes, or executes a file.
@@ -46,6 +46,7 @@ Each definition has:
 | `access`                                               | One of `read-only`, `workspace-write`, or `full-access`. Mutually exclusive with legacy `authority`.                                                          |
 | `authority.defaultPolicy`, `authority.allowedPolicies` | Legacy storage. New launches map the default to one access level; the former allowed list grants no additional access.                                        |
 | `modelRoute`                                           | A nonempty ordered list. Entries accept legacy `driver`/`model`/`reasoningEffort` or `instanceId`/`model`/`options`.                                          |
+| `providerOverrides`                                    | Optional Claude compaction settings keyed by provider instance ID.                                                                                            |
 | `independentReviewer`                                  | Optional `true` for a reviewer that should run on a model the work's authors didn't use (see [Independent reviewers](#independent-reviewers)). Absent is off. |
 
 Files are limited to 64 KiB. Reading a definition never rewrites it. Legacy artifact values remain in stored identity but do not affect behavior. Snapshot digests are checked against their stored JSON bytes before decoding, so upgrades preserve running workers without migrating their snapshots.
@@ -81,7 +82,22 @@ These examples document historical assignments and are not selectable unless a u
 
 Declared option values must match. Options left unspecified may use provider defaults or an explicit spawn or human-approved Crew choice; the assignment retains the effective selection.
 
-No model spelling is silently rewritten. Persona threads keep their selected provider/model; later provider/model mutations are rejected. Importing a definition does not copy credentials or rewrite account identities for another environment. Legacy definitions and snapshots retain their stored shape; the decoder does not rewrite library files.
+No model spelling is silently rewritten. Only a person can [switch the worker's model](#switching-a-workers-model) after launch. Importing a definition does not copy credentials or rewrite account identities for another environment. Legacy definitions and snapshots retain their stored shape; the decoder does not rewrite library files.
+
+## Claude compaction
+
+A persona may set either or both compaction fields for each Claude instance. For example, a coordinator can keep a longer history than workers using the same model.
+
+```yaml
+providerOverrides:
+  claudeAgent:
+    autoCompactWindow: "700000"
+    idleCompaction: off
+```
+
+Omitted fields follow the instance on the machine running the thread. `autoCompactWindow` is a decimal string from `"100000"` to `"1000000"`, or `""` for Claude's default. `idleCompaction` accepts `onReturn`, `beforeCacheExpires`, `off` or `default` for the environment's global mode. No other provider settings are accepted.
+
+The assignment carries the active instance's values from the launch snapshot. Changing effort or model on that instance keeps them, even outside the ordered list. Switching instances selects the new instance's values, and switching back restores the original ones. A child that inherits a model gets only its own persona's overrides, if any. Manual compaction is unchanged.
 
 ## Independent reviewers
 
@@ -162,7 +178,7 @@ Agents can also launch a persona as a Peer Agent: `j5_spawn_agent` accepts an op
 Agents draft persona creates and edits, and an Owner saves them from the ask. The library belongs to the server, so a saved persona is what everyone on it runs, whatever their level or scope.
 
 - **Read.** `j5_read_persona` returns the definition as Export YAML writes it, its digest, its origin (`folder` with its file, or `imported`, which includes personal ones), whether it overrides a folder persona, and whether it is turned off. It is read-only.
-- **Draft.** `j5_propose_persona` takes `create` with every Settings field, or `edit` with the read's digest and only the changed fields; the id is fixed on edit. The server validates it with Settings' decoders and limits, stores it, and returns a `draft_id`, the summary the person will see, and any warnings. It writes nothing to the library.
+- **Draft.** `j5_propose_persona` takes `create` with an ID, name, description, instructions, access level, ordered models and optional independent-reviewer flag. An `edit` uses the same ID, the read's digest and only the changed fields. New drafts inherit the provider's Claude compaction settings. Edits preserve existing overrides. A draft cannot set or clear them. People do that in Settings → Agent Setup or in YAML. The server validates it with Settings' decoders and limits, stores it, and returns a `draft_id`, the summary the person will see, and any warnings. It writes nothing to the library.
 - **Ask.** The proposer, or as a Captain a member's proposer, asks the person with `j5_send_message` (`expect_reply`, `persona_draft_id`). The draft goes on a new ask, which opens its own Inbox item, and a revised draft goes as another new ask. A second ask carrying the same draft while the first is open is refused, and so is a `regarding` follow-up to another ask, so J5's record stays on the ask that opened the item; on a follow-up to that ask, an id already on it is ignored. J5's summary rides on the Inbox item, not in the agent's words, and shows as plain text in a **Recorded by J5** panel: for an edit, each changed field with a line diff of the instructions; for a create, the full definition; for a folder target, both override warnings. A drafted name or description with a line break is refused, so it can't fake a line of the summary. An ask carries `persona_draft_id` or `escalation_id`, never both.
 - **Save.** **Save persona** is Owner-only (`j5.inbox.savePersonaDraft`, `settings:write`), on web and desktop. It refuses an ask already answered. An imported or personal target saves through the digest-checked Settings edit. A folder target saves as an environment override: an imported copy with the same id, on or off as the folder persona was, after checking the folder definition's digest; the folder file is never written. A create needs its id still free. A stale draft is refused with the reason, and the agent drafts again. Each draft saves once; a retry of the same request answers the ask again and writes nothing.
 - **Overrides.** Saving over a folder persona hides later team updates to it for everyone on this server. Removing the override, then restoring the folder persona, brings the team version back.
@@ -194,3 +210,4 @@ Follow-up work: in-app git commit/push/pull (status nudges and open-in-editor sh
 - 2026-11-28 — anyone who can write to the asking thread can allow a refused persona once, not only an Owner (Jackson; [#1284](https://github.com/Jacksondr5/j5code/issues/1284)).
 - 2026-11-28 — the same people can answer **Don't allow**, a fixed reply that keeps the persona blocked and grants nothing (Jackson; [#1292](https://github.com/Jacksondr5/j5code/issues/1292)).
 - 2026-12-12 — Antigravity's quota bucket for an entry's model (Gemini, or Claude & GPT shared) is a gating window alongside Claude's and Codex's account-wide windows (Jackson; [#1586](https://github.com/Jacksondr5/j5code/issues/1586)).
+- 2026-12-15 — a persona can set Claude compaction per instance so a coordinator and its workers can share an account ([decision](https://github.com/Jacksondr5/j5code/issues/1743#issuecomment-7759767269)).

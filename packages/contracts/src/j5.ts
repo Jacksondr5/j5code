@@ -452,7 +452,7 @@ export const FleetCrew = Schema.Struct({
   version: Schema.Number,
   createdAt: Schema.String,
   archivedAt: Schema.NullOr(Schema.String),
-  /** The playbook the Crew follows, fixed at approval. */
+  /** Legacy field; new runs are owned by FleetAgent rows. */
   playbook: Schema.optionalKey(Schema.NullOr(Schema.Struct({ name: Schema.String }))),
   /** Every seat was approved by the person; the record keeps the version it joined at and why. */
   roster: Schema.Array(
@@ -462,13 +462,12 @@ export const FleetCrew = Schema.Struct({
       participantId: Schema.String,
       addedVersion: Schema.Number,
       reason: Schema.NullOr(Schema.String),
-      /** Ids of the playbook steps this seat owns. */
+      /** Legacy field from fixed seat plans. */
       steps: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
   /**
-   * The Crew's active playbook run: where it is and who holds the current step. `state` has the
-   * meaning of `PlaybookStepDelivery.state`; only `"captain"` means the Captain does the step.
+   * Legacy Crew run projection. Active runs now ride on their owner's FleetAgent row.
    */
   playbookRun: Schema.optionalKey(
     Schema.NullOr(
@@ -480,19 +479,30 @@ export const FleetCrew = Schema.Struct({
         stepTitle: Schema.String,
         state: Schema.Literals(["delivered", "captain", "pending"]),
         seat: Schema.NullOr(Schema.String),
-        /** Set when the live playbook can't be read or lacks the step; position is then 0. */
-        issue: Schema.optionalKey(Schema.String),
       }),
     ),
   ),
 });
 export type FleetCrew = typeof FleetCrew.Type;
 
+export const FleetPlaybookRun = Schema.Struct({
+  runId: Schema.String,
+  position: Schema.Number,
+  total: Schema.Number,
+  stepId: Schema.String,
+  stepTitle: Schema.String,
+  state: Schema.Literals(["delivered", "captain", "pending", "blocked"]),
+  holderParticipantId: Schema.NullOr(Schema.String),
+  holderLabel: Schema.String,
+});
+export type FleetPlaybookRun = typeof FleetPlaybookRun.Type;
+
 /** One agent row of the Fleet page: placement, provenance, Crew seat, and measured open asks. */
 export const FleetAgent = Schema.Struct({
   participantId: Schema.String,
   threadId: Schema.NullOr(Schema.String),
   displayName: Schema.NullOr(Schema.String),
+  playbookRun: Schema.optionalKey(Schema.NullOr(FleetPlaybookRun)),
   /** `agent` when another agent spawned it (roster-only in the sidebar); `unknown` when never recorded. */
   origin: Schema.Literals(["human", "agent", "unknown"]),
   placementParentId: Schema.NullOr(Schema.String),
@@ -607,16 +617,16 @@ export const CrewArchiveRequest = Schema.Struct({ crewInstanceId: Schema.String 
 export type CrewArchiveRequest = typeof CrewArchiveRequest.Type;
 
 /**
- * Why a Crew seat's worktree stays after the Crew is archived: it has uncommitted or untracked
- * changes, commits the default branch does not have (and no merged pull request for that exact
- * commit), another unarchived thread works in it, a provider session is still open in it, J5
- * could not check one of those, or `git worktree remove` failed.
+ * Why a Crew seat's worktree stays after the Crew is archived. `unmerged_commits` allows for a
+ * merged pull request of that exact commit; `task_folder` is one that holds several
+ * repositories, which upstream's storage cleanup removes whole; `unverified` is a failed check.
  */
 export const CrewWorktreeReason = Schema.Literals([
   "uncommitted_changes",
   "unmerged_commits",
   "shared",
   "in_use",
+  "task_folder",
   "unverified",
   "failed",
 ]);

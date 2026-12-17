@@ -30,7 +30,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
     try {
       await NodeFSP.mkdir(target, { recursive: true });
       await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
-      await NodeFSP.writeFile(NodePath.join(target, "t3"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
+      await NodeFSP.writeFile(NodePath.join(target, "j5"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
         mode: 0o755,
       });
       const install = () =>
@@ -53,7 +53,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
       expect(status, stdout + stderr).toBe(0);
       expect(stderr).toContain(`Installed J5 Code ${version}`);
       expect(await NodeFSP.readFile(launcher, "utf8")).toBe(
-        launcherScript(NodePath.join(target, "t3")),
+        launcherScript(NodePath.join(target, "j5")),
       );
       expect(
         NodeChildProcess.execFileSync(launcher, ["--version"], {
@@ -119,8 +119,6 @@ describe.skipIf(
               T3CODE_CHANNEL: channel,
               J5CODE_HOME: NodePath.join(root, "home"),
               T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-              // J5's installer otherwise adds the bin directory to the real shell profile.
-              J5CODE_NO_MODIFY_PATH: "1",
               // A wrong version must fail here instead of downloading a real release.
               T3CODE_RELEASE_BASE_URL: origin,
             },
@@ -206,7 +204,7 @@ async function installOver(input: {
   const target = NodePath.join(input.home, "runtime", "versions", "1.2.3");
   await NodeFSP.mkdir(target, { recursive: true });
   await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), "1.2.3\n");
-  // J5: the installer links the version's `j5`, or `t3` for a pre-rename one.
+  // J5: the installer links the version's `j5`.
   if (input.script === "install.sh") {
     await NodeFSP.writeFile(NodePath.join(target, "j5"), "#!/bin/sh\n", { mode: 0o755 });
   }
@@ -232,7 +230,7 @@ async function installOver(input: {
 }
 
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh j5 command", () => {
-  it("replaces only this home's own launchers and puts its folder on PATH", async () => {
+  it("replaces only this home's own launchers and prints a PATH command", async () => {
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-link-"));
     try {
       const home = NodePath.join(root, "home");
@@ -287,9 +285,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh j5 
       expect(await NodeFSP.readFile(link, "utf8")).toBe(
         launcherScript(NodePath.join(root, "alias/runtime/versions/1.2.3/j5")),
       );
-      // J5: the installer adds the folder to the shell's startup file (FORK.md case 52).
-      expect(await NodeFSP.readFile(NodePath.join(root, ".zshrc"), "utf8")).toContain(
-        `export PATH="$PATH:${binDir}"`,
+      expect(upgrade.output).toContain(
+        `printf '\\n%s\\n' 'export PATH="$PATH:$HOME/bin"' >> ~/.zshrc`,
       );
 
       // Containers and CI often have no SHELL; `set -u` must not stop the installer there.
@@ -312,8 +309,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh j5 
       expect(slashed.code, slashed.output).toBe(0);
       expect(slashed.output).toContain("Run j5 to use J5 Code here");
 
-      // J5: a relative folder is made absolute in the line the installer adds.
-      await NodeFSP.rm(NodePath.join(root, ".zshrc"), { force: true });
+      // A relative folder is made absolute, so the PATH command never follows the working directory.
       const relative = await installOver({
         script: "install.sh",
         home,
@@ -322,9 +318,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh j5 
         env: { HOME: root, SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" },
       });
       expect(relative.code, relative.output).toBe(0);
-      expect(await NodeFSP.readFile(NodePath.join(root, ".zshrc"), "utf8")).toContain(
-        `export PATH="$PATH:${NodePath.join(root, "bin")}"`,
-      );
+      expect(relative.output).toContain(`'export PATH="$PATH:$HOME/bin"'`);
 
       // A launcher script someone edited is theirs now.
       const edited = `${launcherScript(NodePath.join(home, "runtime/versions/1.2.3/j5"))}# mine\n`;
@@ -482,7 +476,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chec
           }
           await NodeFSP.mkdir(NodePath.join(root, stem));
           await NodeFSP.writeFile(
-            NodePath.join(root, stem, "t3"),
+            NodePath.join(root, stem, "j5"),
             "#!/bin/sh\necho 't3 v1.2.3'\n",
             { mode: 0o755 },
           );
@@ -565,7 +559,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("concurrent ins
       const tools = NodePath.join(root, "tools");
       await NodeFSP.mkdir(tools);
       await NodeFSP.mkdir(NodePath.join(root, stem));
-      await NodeFSP.writeFile(NodePath.join(root, stem, "t3"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
+      await NodeFSP.writeFile(NodePath.join(root, stem, "j5"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
         mode: 0o755,
       });
       const archivePath = NodePath.join(root, archiveName);

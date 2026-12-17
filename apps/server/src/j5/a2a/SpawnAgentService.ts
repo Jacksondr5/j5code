@@ -219,6 +219,7 @@ const prepareSpawnPersona = Effect.fn("j5.a2a.mcp.prepareSpawnPersona")(function
   selected: ModelSelection | undefined,
   pick: {
     readonly source: AgentPersonaPickSourceKind;
+    readonly ownerThreadId?: ThreadId | undefined;
     readonly caller: AgentPersonaPickCaller;
     readonly projectId: ProjectId;
     readonly reviewAuthors: ReviewAuthorsRequest;
@@ -899,6 +900,7 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
                       ),
                     ),
                   ),
+          ownerThreadId: home?.thread.id,
           caller:
             linked !== undefined
               ? { access: linkedCallerAccess(linked.facts, limits.runtimeMode) }
@@ -1005,7 +1007,6 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
       ? null
       : yield* spawnWorkspace.inspect({
           projectId: target,
-          worktreePath: own?.thread.worktreePath ?? null,
           checkBranches,
           baseRefs: SpawnWorkspace.namedBaseRefs([choice]),
           pinBases: false,

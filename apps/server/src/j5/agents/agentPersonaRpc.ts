@@ -87,6 +87,7 @@ export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHand
               {
                 definitionDigest: definitionDigest(definition),
                 modelRoute: definition.modelRoute,
+                providerOverrides: definition.providerOverrides,
               },
             ]),
         );

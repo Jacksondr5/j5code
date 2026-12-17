@@ -296,7 +296,11 @@ const switchProviders = [
     { slug: "gpt-5.6-terra", levels: ["medium", "high"] },
     { slug: "gpt-5.6-sol", levels: ["high"] },
   ]),
-  signedIn("claudeAgent", "claudeAgent", [{ slug: "claude-opus-5", levels: ["high"] }]),
+  signedIn("claudeAgent", "claudeAgent", [
+    { slug: "claude-opus-5", levels: ["high", "medium"] },
+    { slug: "claude-sonnet-5", levels: ["high"] },
+  ]),
+  signedIn("second", "claudeAgent", [{ slug: "claude-opus-5", levels: ["high"] }]),
 ];
 const selection = (instanceId: string, model: string, effort: string): ModelSelection => ({
   instanceId: ProviderInstanceId.make(instanceId),
@@ -312,6 +316,7 @@ const switchHarness = () =>
   makeHarness({
     providers: switchProviders,
     adapters: [
+      launchTestAdapter(ProviderInstanceId.make("second"), ProviderDriverKind.make("claudeAgent")),
       launchTestAdapter(
         ProviderInstanceId.make("claudeAgent"),
         ProviderDriverKind.make("claudeAgent"),
@@ -337,6 +342,59 @@ const setModel = (threadId: ThreadId, modelSelection: ModelSelection): Orchestra
     modelSelection,
   };
 };
+
+it.effect(
+  "keeps compaction on the launch instance across effort, off-list model and return switches",
+  () => {
+    const harness = switchHarness();
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const library = yield* makeAgentPersonaLibrary;
+      const compaction = { autoCompactWindow: "700000", idleCompaction: "off" } as const;
+      const opus = selection("claudeAgent", "claude-opus-5", "high");
+      const second = selection("second", "claude-opus-5", "high");
+      const secondCompaction = { idleCompaction: "default" } as const;
+      yield* library.createPersona({
+        id: "coordinator",
+        displayName: "Coordinator",
+        description: "Assign work",
+        instructions: "Assign tasks.",
+        access: "full-access",
+        modelRoute: [opus],
+        providerOverrides: { [opus.instanceId]: compaction, [second.instanceId]: secondCompaction },
+      });
+      const launched = yield* launches.launch({
+        ...launchInput({
+          command: "command:switch:coordinator",
+          thread: "thread:switch:coordinator",
+        }),
+        agentPersona: { personaId: "coordinator" },
+      });
+      assert.deepEqual(
+        launched.projection.thread.agentPersonaAssignment?.claudeCompaction,
+        compaction,
+      );
+      assert.deepEqual(launched.projection.thread.modelSelection, opus);
+      yield* library.removeAgent("coordinator");
+      const other = selection("claudeAgent", "claude-sonnet-5", "high");
+      for (const [model, expected] of [
+        [selection("claudeAgent", "claude-opus-5", "medium"), compaction],
+        [other, compaction],
+        [second, secondCompaction],
+        [selection("codex", "gpt-5.6-terra", "high"), undefined],
+        [other, compaction],
+      ] as const) {
+        yield* asPerson(threads.dispatch(setModel(launched.threadId, model)));
+        const assignment = (yield* threads.getThreadShell(launched.threadId))
+          ?.agentPersonaAssignment;
+        assert.deepEqual(assignment?.resolvedModelSelection, model);
+        assert.isUndefined(assignment?.resolvedEntryIndex);
+        assert.deepEqual(assignment?.claudeCompaction, expected);
+      }
+    }).pipe(Effect.provide(switchLayer(harness)), Effect.scoped);
+  },
+);
 
 it.effect("lets a person switch a persona worker's model, and checks the switch again", () => {
   const harness = switchHarness();
@@ -1105,6 +1163,25 @@ it.effect("runs a person's pick of a delegated persona as saved, within the link
     assert.isNull(
       yield* threads.getThreadShell(ThreadId.make("thread:delegated:person-over-link")),
     );
+
+    const compaction = { autoCompactWindow: "900000", idleCompaction: "off" } as const;
+    const remote = yield* launches.launch(
+      delegatedPersonaLaunch(
+        "delegated:claude",
+        {
+          pickSource: "person",
+          callerAccess: { runtimeMode: "full-access" },
+          linkLevel: "full-access",
+          definition: {
+            ...BUILT_IN_AGENT_PERSONAS.scout,
+            modelRoute: [selection("claudeAgent", "claude-opus-5", "high")],
+            providerOverrides: { claudeAgent: compaction },
+          },
+        },
+        "scout",
+      ),
+    );
+    assert.deepEqual(remote.projection.thread.agentPersonaAssignment?.claudeCompaction, compaction);
 
     // The caller's own access does not hold a person's pick.
     const launched = yield* launches.launch(

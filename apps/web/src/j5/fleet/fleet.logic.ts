@@ -6,6 +6,7 @@ import { m, type MessageResolver } from "~/i18n/messages";
 
 import type { CrewSeatState } from "@t3tools/client-runtime/j5/crewState";
 import type { FleetAgent, FleetCrew, FleetLedgerProject } from "./fleetClient";
+import type { FleetPlaybookRun } from "@t3tools/contracts/j5";
 
 /** One rendered row of the Roster tree. Crew members hang under their Captain as one unit. */
 export interface FleetRow {
@@ -18,52 +19,37 @@ export interface FleetRow {
 export interface FleetCrewGroup {
   readonly crewInstanceId: string;
   readonly crewName: string;
-  /** The playbook the Crew follows, and the step ids each seat owns. */
-  readonly playbookName: string | null;
-  readonly stepsBySeat: ReadonlyMap<string, ReadonlyArray<string>>;
   /** Seats are nodes too: a helper an agent places under a seat renders beneath that seat. */
   readonly members: ReadonlyArray<FleetNode>;
-  /** The Crew's active playbook run, when it follows one. */
-  readonly playbookRun: FleetPlaybookRun | null;
 }
 
-export type FleetPlaybookRun = NonNullable<FleetCrew["playbookRun"]>;
-
-/**
- * Who holds a Crew's current step. Only `captain` is the Captain; a hand-off still in progress
- * never reads as the Captain's, even when it has no seat yet.
- */
+/** The recorded holder remains visible even while its notice is pending. */
 export const playbookRunOwnerLabel = (
-  run: Pick<FleetPlaybookRun, "state" | "seat">,
+  run: Pick<FleetPlaybookRun, "state" | "holderLabel">,
   resolve: MessageResolver = m,
 ) =>
-  run.state === "delivered"
-    ? (run.seat ?? resolve(msg("Seat", { $context: "noun, a Crew seat holding a Playbook step" })))
-    : run.state === "captain"
-      ? resolve(msg("Captain"))
-      : run.seat === null
-        ? resolve(msg("handing off", { $context: "a Playbook step moving to another seat" }))
-        : resolve(msg("handing off to {seat}", { seat: run.seat }));
+  run.state === "blocked"
+    ? resolve(msg("Waiting for required persona"))
+    : run.state === "delivered"
+      ? run.holderLabel
+      : run.state === "captain"
+        ? resolve(msg("Owner"))
+        : resolve(msg("handing off to {seat}", { seat: run.holderLabel }));
 
 /** The DOM id of a live Crew's group on the Fleet page, unique across environments. */
 export const fleetCrewAnchorId = (environmentId: string, crewInstanceId: string) =>
   `fleet-crew:${environmentId}:${crewInstanceId}`;
 
-/**
- * "Step N of M: <title> · <who holds it>" for a Crew's header, or "Step <id> · needs attention"
- * when the live playbook can't place the recorded step.
- */
+/** The current step and holder of the owner’s run. */
 export const playbookRunHeader = (run: FleetPlaybookRun, resolve: MessageResolver = m) =>
-  run.issue === undefined
-    ? resolve(
-        msg("Step {position} of {total}: {stepTitle} · {owner}", {
-          position: run.position,
-          total: run.total,
-          stepTitle: run.stepTitle,
-          owner: playbookRunOwnerLabel(run, resolve),
-        }),
-      )
-    : resolve(msg("Step {stepId} · needs attention", { stepId: run.stepId }));
+  resolve(
+    msg("Step {position} of {total}: {stepTitle} · {owner}", {
+      position: run.position,
+      total: run.total,
+      stepTitle: run.stepTitle,
+      owner: playbookRunOwnerLabel(run, resolve),
+    }),
+  );
 
 /** A tree node: an agent, its non-Crew children, and the Crews it commands as collapsible groups. */
 export interface FleetNode {
@@ -83,7 +69,6 @@ const byLabel = (left: FleetAgent, right: FleetAgent) =>
  */
 export function buildFleetTree(ledgerProject: FleetLedgerProject): ReadonlyArray<FleetNode> {
   const byId = new Map(ledgerProject.agents.map((agent) => [agent.participantId, agent]));
-  const crewById = new Map(ledgerProject.crews.map((crew) => [crew.crewInstanceId, crew]));
   const children = new Map<string | null, Array<FleetAgent>>();
   for (const agent of ledgerProject.agents) {
     const placed = agent.placementParentId ?? agent.crew?.captainParticipantId ?? null;
@@ -119,21 +104,11 @@ export function buildFleetTree(ledgerProject: FleetLedgerProject): ReadonlyArray
     return {
       row: { agent, depth, crewInstanceId: null },
       children: plain,
-      crews: [...crewGroups.entries()].map(([crewInstanceId, group]) => {
-        const crew = crewById.get(crewInstanceId);
-        return {
-          crewInstanceId,
-          crewName: group.name,
-          playbookName: crew?.playbook?.name ?? null,
-          stepsBySeat: new Map(
-            (crew?.roster ?? []).flatMap((seat) =>
-              seat.steps === undefined ? [] : [[seat.seat, seat.steps] as const],
-            ),
-          ),
-          members: group.members,
-          playbookRun: crew?.playbookRun ?? null,
-        };
-      }),
+      crews: [...crewGroups.entries()].map(([crewInstanceId, group]) => ({
+        crewInstanceId,
+        crewName: group.name,
+        members: group.members,
+      })),
     };
   };
   const roots = (children.get(null) ?? [])

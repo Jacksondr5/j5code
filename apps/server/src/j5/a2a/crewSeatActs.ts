@@ -8,6 +8,7 @@ import {
   ThreadManagementService,
 } from "../../orchestration-v2/ThreadManagementService.ts";
 import { isAutoSettlementCandidate } from "../../orchestration-v2/ThreadSettlementService.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import { ArchiveAgentService } from "./ArchiveAgentService.ts";
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
 import type { LedgerProjectId, ParticipantId } from "./contracts.ts";
@@ -96,7 +97,7 @@ const seatFollowsCaptainSettle = (shell: OrchestrationV2ThreadShell, nowMs: numb
 
 /**
  * Settles or unsettles one seat with its Captain, unless it is already there, archived, or has no
- * live thread. Settle skips a seat upstream's auto-settle would leave alone; unsettle only reaches
+ * live thread. Settle skips a seat upstream's auto-settle sweep would leave alone; unsettle only reaches
  * a settled seat, so one that never settled keeps upstream's automatic settlement. Whether it moved.
  */
 export const moveSeat = Effect.fn("j5.a2a.crewSeatActs.moveSeat")(function* (
@@ -112,6 +113,12 @@ export const moveSeat = Effect.fn("j5.a2a.crewSeatActs.moveSeat")(function* (
     to === "settle" ? !seatFollowsCaptainSettle(shell, nowMs) : shell.settledOverride !== "settled"
   )
     return false;
+  // Upstream's sweep reads this outside `isAutoSettlementCandidate`: a program still running in
+  // the seat's Terminal panel keeps its thread open.
+  if (to === "settle") {
+    const terminals = yield* TerminalManager.TerminalManager;
+    if (yield* terminals.hasActiveSubprocess({ threadId: seat.threadId })) return false;
+  }
   yield* threads.dispatch(
     to === "settle"
       ? { type: "thread.settle", commandId, threadId: seat.threadId }

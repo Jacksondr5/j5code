@@ -4,7 +4,12 @@
  * and numbering as upstream's defaults, so a J5 case checks a spawned agent's link the way an
  * upstream case checks a launched thread's.
  */
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  ARTIFACT_LIST_DEFAULT_LIMIT,
+  ArtifactListInput,
+  EnvironmentId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Schema from "effect/Schema";
 
@@ -16,6 +21,7 @@ import { J5ArchiveCrewMemberFacts } from "../../apps/server/src/j5/a2a/mcp/tools
 import {
   A2AHumanAskOrReplyRequiredError,
   A2AIntentRequiredError,
+  A2AParticipantNotFoundError,
   A2AUrgencyRequiredError,
 } from "../../apps/server/src/j5/a2a/SendService.ts";
 import { playbookError } from "../../apps/server/src/j5/playbooks/definition.ts";
@@ -85,6 +91,7 @@ export const sendResult = (input: {
 });
 
 const MODIFIED_AT = "2026-01-01T12:00:00.000Z";
+const decodeArtifactListInput = Schema.decodeUnknownResult(ArtifactListInput);
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 
 /**
@@ -99,12 +106,27 @@ export const j5Artifacts = (
   const store = sample.testCase.setup.world?.artifacts;
   if (!isRecord(store)) return undefined;
   if (name === "j5_list_artifacts") {
-    const entries = Object.entries(store).map(([path, content]) => ({
+    // Paged in path order as ArtifactMcpService.list pages it, after the tool's own decode.
+    const decoded = decodeArtifactListInput(input);
+    if (decoded._tag === "Failure") return { value: decoded.failure.message, isError: true };
+    const prefix = decoded.success.prefix?.replace(/^artifacts\//, "") ?? "";
+    const matching = Object.entries(store)
+      .filter(([path]) => path.startsWith(prefix))
+      .toSorted(([left], [right]) => left.localeCompare(right));
+    const cursor = decoded.success.cursor ?? 0;
+    const limit = decoded.success.limit ?? ARTIFACT_LIST_DEFAULT_LIMIT;
+    const entries = matching.slice(cursor, cursor + limit).map(([path, content]) => ({
       path,
       byteLength: byteLength(String(content)),
       modifiedAt: MODIFIED_AT,
     }));
-    return { value: { entries }, isError: false };
+    const end = cursor + entries.length;
+    const page = {
+      entries,
+      next_cursor: end < matching.length ? end : null,
+      total: matching.length,
+    };
+    return { value: page, isError: false };
   }
   if (name !== "j5_read_artifact") return undefined;
   const path = String(input.path).replace(/^artifacts\//, "");
@@ -253,6 +275,83 @@ export const j5MockedPlaybookError = (
   return { value: encodePlaybookError(error), isError: true };
 };
 
+const row = { ...PROJECT, archived: false, placement_parent_id: null };
+const defaultParticipants = [
+  {
+    ...row,
+    participant_id: SELF,
+    participant: { kind: "agent", id: SELF, thread_id: uuid(0) },
+    self: true,
+    can_receive_message: false,
+    can_open_exchange: false,
+    accepts_urgency: false,
+    thread_id: uuid(0),
+    link: linkTo(uuid(0)),
+    provenance: { kind: "unrecorded" },
+    display_name: "This agent",
+  },
+  {
+    ...row,
+    participant_id: PERSON,
+    participant: { kind: "human", id: PERSON },
+    self: false,
+    can_receive_message: false,
+    can_open_exchange: true,
+    accepts_urgency: true,
+    thread_id: null,
+    link: null,
+    provenance: { kind: "not-applicable" },
+    display_name: "Acme Dev",
+  },
+];
+
+export const participantRow = (member: { id: string; name: string; threadId: string }) => ({
+  ...row,
+  participant_id: member.id,
+  participant: { kind: "agent", id: member.id, thread_id: member.threadId },
+  self: false,
+  can_receive_message: true,
+  can_open_exchange: true,
+  accepts_urgency: false,
+  thread_id: member.threadId,
+  link: linkTo(member.threadId),
+  provenance: { kind: "unrecorded" },
+  display_name: member.name,
+});
+
+/** The agents and people the case's world lists, with the agents spawned during the sample. */
+const listedParticipants = (sample: Sample) => {
+  const directory = sample.testCase.setup.mocks?.j5_list_participants;
+  const listed =
+    isRecord(directory) && Array.isArray(directory.participants)
+      ? directory.participants
+      : defaultParticipants;
+  return [...listed, ...sample.additionalParticipants].filter(isRecord);
+};
+
+/**
+ * J5's refusal of a playbook hand-off to an agent the world doesn't list, as PlaybookStore's
+ * resolveHolder refuses one that isn't a local participant (a delegate_task child never is).
+ */
+export const j5PlaybookAssigneeRefusal = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  if (!name.startsWith("j5_playbook_") || typeof input.assignee !== "string") return undefined;
+  const row = listedParticipants(sample).find(
+    ({ participant_id }) => participant_id === input.assignee,
+  );
+  const message =
+    row === undefined || !isRecord(row.participant) || row.participant.kind !== "agent"
+      ? `Participant ${input.assignee} is not an active local agent in the owner's project.`
+      : row.self === true
+        ? "Omit assignee to keep the step with its owner."
+        : undefined;
+  if (message === undefined) return undefined;
+  return { value: encodePlaybookError(playbookError("invalid_assignee", message)), isError: true };
+};
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -262,8 +361,12 @@ export const j5Default = (
   switch (name) {
     case "j5_spawn_agent": {
       const n = sample.nextTask++;
+      const id = `participant-${n}`;
+      sample.additionalParticipants.push(
+        participantRow({ id, name: String(input.name ?? id), threadId: uuid(n) }),
+      );
       return {
-        participant_id: `participant-${n}`,
+        participant_id: id,
         thread_id: uuid(n),
         link: linkTo(uuid(n)),
         run_id: `run-${n}`,
@@ -280,6 +383,9 @@ export const j5Default = (
       };
     }
     case "j5_send_message": {
+      if (!listedParticipants(sample).some((row) => row.participant_id === input.to)) {
+        return new A2AParticipantNotFoundError({ participantId: String(input.to) });
+      }
       const n = sample.nextTask++;
       const expectReply = input.expect_reply === true;
       return sendResult({
@@ -297,35 +403,7 @@ export const j5Default = (
     }
     case "j5_list_participants": {
       // As J5 lists them: your own row first and not messageable, then people, who take asks only.
-      const row = { ...PROJECT, archived: false, placement_parent_id: null };
-      const participants = [
-        {
-          ...row,
-          participant_id: SELF,
-          participant: { kind: "agent", id: SELF, thread_id: uuid(0) },
-          self: true,
-          can_receive_message: false,
-          can_open_exchange: false,
-          accepts_urgency: false,
-          thread_id: uuid(0),
-          link: linkTo(uuid(0)),
-          provenance: { kind: "unrecorded" },
-          display_name: "This agent",
-        },
-        {
-          ...row,
-          participant_id: PERSON,
-          participant: { kind: "human", id: PERSON },
-          self: false,
-          can_receive_message: false,
-          can_open_exchange: true,
-          accepts_urgency: true,
-          thread_id: null,
-          link: null,
-          provenance: { kind: "not-applicable" },
-          display_name: "Acme Dev",
-        },
-      ];
+      const participants = [...defaultParticipants, ...sample.additionalParticipants];
       return {
         participants,
         next_cursor: null,

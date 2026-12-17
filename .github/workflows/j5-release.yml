@@ -52,7 +52,7 @@ on:
         required: true
         type: string
       self_hosted_macos:
-        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-26
         type: boolean
         default: false
   workflow_call:
@@ -70,7 +70,7 @@ on:
         type: boolean
         default: false
       self_hosted_macos:
-        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-26
         type: boolean
         default: false
     outputs:
@@ -387,7 +387,7 @@ jobs:
         if: matrix.platform == 'mac'
         with:
           path: native/resource-monitor/target/aarch64-apple-darwin/release/t3-resource-monitor
-          key: j5-monitor-aarch64-apple-darwin-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
+          key: j5-monitor-aarch64-apple-darwin-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
 
       - name: Build resource monitor
         if: matrix.platform == 'mac' && steps.monitor-cache.outputs.cache-hit != 'true'
@@ -516,7 +516,7 @@ jobs:
             arch: arm64
             key: darwin-arm64
     name: CLI archive ${{ matrix.key }}
-    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-15' }}
+    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-26' }}
     timeout-minutes: 45
     env:
       RELEASE_VERSION: ${{ needs.resolve.outputs.version }}

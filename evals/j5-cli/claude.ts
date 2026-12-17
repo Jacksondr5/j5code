@@ -4,6 +4,7 @@
  * J5 sends. A case's earlier turns become a session file in Claude Code's own format, which the
  * sample resumes; the case's prompt is the live turn.
  */
+import type { PlaybookTrace } from "./playbook-grading.ts";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -15,7 +16,12 @@ import { normalizeToolInput, normalizeToolName, type SampleRun } from "../mcp-to
 import { CLAUDE_BINARY, type HookCallback, query } from "./sdk.ts";
 import { fileContents, printCommand, simulate } from "./shell.ts";
 import { addClaudeResult, emptyUsage, type Usage } from "./usage.ts";
-import { type Sample, splitConversation, UNSUPPORTED_EMPTY_PROMPT } from "./upstream.ts";
+import {
+  agentToolOptions,
+  type Sample,
+  splitConversation,
+  UNSUPPORTED_EMPTY_PROMPT,
+} from "./upstream.ts";
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -112,7 +118,7 @@ export const runClaude = async (
     readonly maxTurns: number;
     readonly signal: AbortSignal;
   },
-): Promise<SampleRun & { readonly usage: Usage }> => {
+): Promise<PlaybookTrace & { readonly usage: Usage }> => {
   const { testCase } = sample;
   const usage = emptyUsage();
   const version =
@@ -134,14 +140,16 @@ export const runClaude = async (
     resume: resumeId !== undefined,
     cwd: options.cwd,
     mcpServers: { "t3-code": { type: "http", url: options.mcpUrl } },
-    deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
-    permissionMode: "bypassPermissions",
+    ...agentToolOptions(testCase),
+    permissionMode: sample.planMode ? "plan" : "bypassPermissions",
     allowDangerouslySkipPermissions: true,
   });
   const hooks = {
     ...j5Options.hooks,
     PreToolUse: [...(j5Options.hooks?.PreToolUse ?? []), { hooks: [simulatingHook(sample)] }],
   };
+  let playbookStartCallCount: number | undefined;
+  let playbookStartOffset: number | undefined;
   const run: SampleRun & { calls: Array<SampleRun["calls"][number]> } = {
     calls: [],
     text: "",
@@ -185,6 +193,10 @@ export const runClaude = async (
           const call = run.calls.find((entry) => entry.id === block.tool_use_id);
           if (call === undefined) continue;
           call.failed = block.is_error === true;
+          if (call.tool === "j5_playbook_start" && !call.failed) {
+            playbookStartOffset ??= run.text.length;
+            playbookStartCallCount ??= run.calls.length;
+          }
           call.output =
             typeof block.content === "string"
               ? block.content
@@ -204,6 +216,8 @@ export const runClaude = async (
   }
   return {
     ...run,
+    ...(playbookStartCallCount === undefined ? {} : { playbookStartCallCount }),
+    ...(playbookStartOffset === undefined ? {} : { playbookStartOffset }),
     ...(finalText === undefined ? {} : { finalText }),
     linked: [...sample.linked],
     ...(sample.devices ? { launchers: [...sample.devices.launchers] } : {}),

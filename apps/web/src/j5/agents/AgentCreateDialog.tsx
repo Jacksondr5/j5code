@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  validPersonaCompaction,
   agentPersonaIdError,
   agentPersonaIdFromName,
   agentPersonaPolicyDrivers,
@@ -7,7 +8,12 @@ import {
   type AgentPersonaCreateDraft,
 } from "@t3tools/client-runtime/j5/agentPersonas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import type {
+  AgentPersonaProviderOverrides,
+  AgentPersonaAccess,
+  AgentPersonaModelEntry,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -61,6 +67,7 @@ export function AgentCreateDialog(props: {
     access: AgentPersonaAccess;
     modelRoute: ReadonlyArray<AgentPersonaModelEntry> | null;
     independentReviewer: boolean;
+    providerOverrides?: AgentPersonaProviderOverrides | undefined;
   }>(
     props.initial
       ? { ...props.initial, idEdited: true }
@@ -88,6 +95,7 @@ export function AgentCreateDialog(props: {
     draft.displayName.trim() !== "" &&
     draft.description.trim() !== "" &&
     draft.instructions.trim() !== "" &&
+    validPersonaCompaction(draft.providerOverrides) &&
     modelRoute !== null;
   async function submit() {
     if (!ready || modelRoute === null) return;
@@ -103,6 +111,7 @@ export function AgentCreateDialog(props: {
         access: draft.access,
         modelRoute,
         independentReviewer: draft.independentReviewer,
+        providerOverrides: draft.providerOverrides,
       },
     });
     if (result._tag === "Failure") {
@@ -215,6 +224,7 @@ export function AgentCreateDialog(props: {
                   access: draft.access,
                   modelRoute,
                   independentReviewer: draft.independentReviewer,
+                  providerOverrides: draft.providerOverrides,
                 }}
                 disabled={saving}
                 onChange={(next) =>

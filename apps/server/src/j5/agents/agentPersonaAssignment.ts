@@ -3,6 +3,7 @@ import {
   type OrchestrationV2AgentPersonaAssignment,
   type OrchestrationV2AgentPersonaCommandAssignment,
   ProviderDriverKind,
+  type ProviderInstanceId,
 } from "@t3tools/contracts";
 
 import { agentPersonaEntryMatches } from "./agentPersonaRouting.ts";
@@ -36,6 +37,17 @@ export type AgentPersonaAssignmentResult =
       readonly requestedPolicy: AgentAuthorityPolicyId;
       readonly driver: AvailableAgentPersonaRoute["driver"];
     };
+
+export function personaCompactionForInstance(
+  definition: AgentPersonaDefinition,
+  driver: string,
+  instanceId: ProviderInstanceId,
+) {
+  const overrides = definition.providerOverrides;
+  return driver === "claudeAgent" && overrides && Object.hasOwn(overrides, instanceId)
+    ? { claudeCompaction: overrides[instanceId] }
+    : {};
+}
 
 export function buildAgentPersonaAssignment(input: {
   readonly resolution: AvailableAgentPersonaRoute;
@@ -71,6 +83,11 @@ export function buildAgentPersonaAssignment(input: {
       ...(input.resolution.entryIndex === undefined
         ? {}
         : { resolvedEntryIndex: input.resolution.entryIndex }),
+      ...personaCompactionForInstance(
+        definition,
+        input.resolution.driver,
+        input.resolution.modelSelection.instanceId,
+      ),
       resolvedDriver: ProviderDriverKind.make(input.resolution.driver),
       resolvedModelSelection: input.resolution.modelSelection,
     },
@@ -95,6 +112,17 @@ export function validateAgentPersonaAssignment(
     !providerCanEnforceAgentPersonaAuthority(assignment.resolvedDriver, assignment.authorityPolicy)
   ) {
     return "Persona assignment targets a provider that cannot enforce its authority policy.";
+  }
+  const { claudeCompaction } = personaCompactionForInstance(
+    definition,
+    assignment.resolvedDriver,
+    assignment.resolvedModelSelection.instanceId,
+  );
+  if (
+    assignment.claudeCompaction?.autoCompactWindow !== claudeCompaction?.autoCompactWindow ||
+    assignment.claudeCompaction?.idleCompaction !== claudeCompaction?.idleCompaction
+  ) {
+    return "Persona compaction settings do not match the launch snapshot.";
   }
   if (assignment.resolvedRoute === "override") {
     return assignment.definitionDigest === undefined

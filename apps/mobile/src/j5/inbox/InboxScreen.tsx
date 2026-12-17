@@ -199,7 +199,7 @@ export function InboxScreen() {
       ...cleanupSources.sources,
       ...decidedCleanupSources.sources,
     ].flatMap((source) => {
-      const notice = source.status === "loading" ? null : j5SourceNotice(source, resolve);
+      const notice = source.status === "loading" ? null : j5SourceNotice(source, resolve, "asks");
       return notice === null ? [] : [[notice, source.status === "offline"] as const];
     }),
   );
@@ -251,7 +251,7 @@ export function InboxScreen() {
                 closed={answers.closedOf(item)}
                 answerText={answers.answerText(item)}
                 onChangeAnswer={(text) => answers.setAnswerText(item, text)}
-                onAnswer={() => void answers.answer(item)}
+                onAnswer={(decision) => void answers.answer(item, decision)}
                 delivering={answers.pendingKey === key}
                 error={answers.errorFor(item)}
                 anyDelivering={answers.pendingKey !== null}
@@ -374,7 +374,7 @@ function InboxItem(props: {
   readonly closed: ClosedItem | undefined;
   readonly answerText: string;
   readonly onChangeAnswer: (text: string) => void;
-  readonly onAnswer: () => void;
+  readonly onAnswer: (decision?: string) => void;
   readonly delivering: boolean;
   readonly anyDelivering: boolean;
   /** Why this ask's last answer was not delivered, or a stale list after it was. */

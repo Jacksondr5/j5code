@@ -1,3 +1,4 @@
+import { validPersonaCompaction } from "@t3tools/client-runtime/j5/agentPersonas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaEditInput, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
@@ -54,7 +55,7 @@ export function AgentEditorDialog(props: {
     };
   }, [props.environmentId, props.initial.personaId, read]);
   async function submit() {
-    if (saving || instructions === null) return;
+    if (saving || instructions === null || !validPersonaCompaction(draft.providerOverrides)) return;
     setSaving(true);
     setError(null);
     const result = await save({
@@ -162,6 +163,7 @@ export function AgentEditorDialog(props: {
                 instructions === null ||
                 !instructions.trim() ||
                 !draft.displayName.trim() ||
+                !validPersonaCompaction(draft.providerOverrides) ||
                 !draft.description.trim()
               }
             >

@@ -116,9 +116,12 @@ const recordingAnalytics = Layer.effect(
   Effect.gen(function* () {
     const events = yield* RecordedEvents;
     return AnalyticsService.of({
-      record: Effect.fn("test.analytics.record")(function* (event, properties = {}) {
-        events.push({ event, properties });
-      }),
+      record: Effect.fn("test.analytics.record")((event, properties = {}) =>
+        Effect.sync(() => {
+          events.push({ event, properties });
+          return true;
+        }),
+      ),
       flush: Effect.void,
       recordOwners: Effect.fn("test.analytics.recordOwners")(function* () {}),
     });

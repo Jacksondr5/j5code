@@ -1,4 +1,5 @@
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { useSavedSuspension } from "../../j5/sharing/SavedSuspension";
 import { SessionPermissions } from "./SessionPermissions";
 import {
   ChevronRightIcon,
@@ -78,9 +79,11 @@ type SavedBackendListRowProps = {
   onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
   onRemove: (environment: EnvironmentPresentation) => void;
   onAddRoute: (environment: EnvironmentPresentation) => void;
+  /** The map's details open on a machine's routes; the list keeps them folded. */
+  initialRoutesOpen?: boolean;
 };
 
-function savedBackendStatus(
+export function savedBackendStatus(
   environment: EnvironmentPresentation,
   resolve: MessageResolver = m,
 ): {
@@ -128,10 +131,11 @@ export function SavedBackendListRow({
   onSetEnabled,
   onRemove,
   onAddRoute,
+  initialRoutesOpen = false,
 }: SavedBackendListRowProps) {
   const messages = useMessages();
   const gt = useGT();
-  const [routesOpen, setRoutesOpen] = useState(false);
+  const [routesOpen, setRoutesOpen] = useState(initialRoutesOpen);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
   const environmentId = environment.environmentId;
@@ -217,6 +221,7 @@ export function SavedBackendListRow({
     relayOnly,
   } = useConnectionDiagnosis(environment);
   const diagnosis = resumingServerUpdate ? null : currentDiagnosis;
+  const { fallback, notice, title } = useSavedSuspension(environment.entry, diagnosis);
   const prepared = usePreparedConnection(environmentId);
   const connectedTarget = isConnected && prepared._tag === "Some" ? prepared.value.target : null;
   const mcpUrl = environmentMcpUrl({
@@ -249,7 +254,7 @@ export function SavedBackendListRow({
       ? (connectionErrorText(environment.connection, messages) ??
         connectionStatusText(environment.connection, messages))
       : enabled
-        ? connectionStatusText(environment.connection, messages)
+        ? (title ?? connectionStatusText(environment.connection, messages))
         : gt("Switched off")
   }${
     versionMismatch
@@ -332,9 +337,9 @@ export function SavedBackendListRow({
       }
       below={
         <>
-          {diagnosis ? (
+          {fallback ? (
             <ConnectionDiagnosisSummary
-              diagnosis={diagnosis}
+              diagnosis={fallback}
               retryAt={connectionState.phase === "backoff" ? connectionState.retryAt : null}
               attempt={connectionState.attempt}
               expanded={diagnosisOpen}
@@ -350,10 +355,11 @@ export function SavedBackendListRow({
       }
       detail={
         <>
-          {diagnosis && diagnosisOpen ? (
+          {notice}
+          {fallback && diagnosisOpen ? (
             <ConnectionDiagnosisPanel
               hostLabel={environment.label}
-              diagnosis={diagnosis}
+              diagnosis={fallback}
               onRetry={() => void retryNow(environmentId)}
               onAddRoute={relayOnly ? () => onAddRoute(environment) : null}
             />
@@ -913,10 +919,21 @@ function EmptyRemoteEnvironments({ cloudEnabled = true }: { readonly cloudEnable
 export function CloudRemoteEnvironmentRows({
   primaryEnvironmentId,
   savedEnvironments,
+  only,
 }: {
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly savedEnvironments: ReadonlyArray<EnvironmentPresentation>;
+  readonly only?: EnvironmentId;
 }) {
+  if (only !== undefined) {
+    return (
+      <CloudEnvironmentConnectRows
+        only={only}
+        primaryEnvironmentId={primaryEnvironmentId}
+        savedEnvironments={savedEnvironments}
+      />
+    );
+  }
   return hasCloudPublicConfig() ? (
     <CloudEnvironmentConnectRows
       primaryEnvironmentId={primaryEnvironmentId}

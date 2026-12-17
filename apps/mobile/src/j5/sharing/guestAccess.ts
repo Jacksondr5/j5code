@@ -23,6 +23,20 @@ export const j5Sharing = createSharingEnvironmentAtoms(connectionAtomRuntime, {
 const NOTHING_WITHHELD = Atom.make(true);
 
 /**
+ * Whether the level this connection holds over a thread lets it write there, for the places
+ * upstream checks a permission of its own beside it. Nothing is withheld on a server that does
+ * not say what the connection is, or before it has.
+ */
+export function useThreadLevelWrites(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+): boolean {
+  return useAtomValue(
+    environmentId === null ? NOTHING_WITHHELD : j5Sharing.threadOperable(environmentId, threadId),
+  );
+}
+
+/**
  * Whether this connection may write to a thread: upstream's server-wide "Operate tasks"
  * permission, and for a guest's connection also a Collaborate level on that thread. The chat
  * view calls this where it read the permission alone, so a guest with View gets what upstream
@@ -33,9 +47,7 @@ export function useCanOperateThread(
   threadId: ThreadId | null,
 ): boolean {
   const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const shared = useAtomValue(
-    environmentId === null ? NOTHING_WITHHELD : j5Sharing.threadOperable(environmentId, threadId),
-  );
+  const shared = useThreadLevelWrites(environmentId, threadId);
   return permitted && shared;
 }
 
@@ -50,6 +62,11 @@ const ownership = createSharingOwnershipAtoms({
  * does not flicker.
  */
 export const ownedEnvironmentIdsAtom = ownership.ownedEnvironmentIds;
+
+/** The servers known to keep their workflows from this person (People and access AC96). */
+export function useWorkflowsWithheldEnvironmentIds(): ReadonlySet<EnvironmentId> {
+  return useAtomValue(ownership.workflowsWithheldEnvironmentIds);
+}
 
 export function useOwnedEnvironmentIds(): ReadonlySet<EnvironmentId> {
   return useAtomValue(ownedEnvironmentIdsAtom);

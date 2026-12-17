@@ -64,7 +64,7 @@ import {
   type AgentCrewInstance,
 } from "./AgentCrewInstanceService.ts";
 import { ArchiveAgentService } from "./ArchiveAgentService.ts";
-import { playbookStoreLayer } from "../playbooks/PlaybookStore.ts";
+import { playbookStoreTestLayer } from "../playbooks/testFixtures.ts";
 import { ArchiveCrewService, layer as archiveCrewLayer } from "./ArchiveCrewService.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { crewApprovalToken, describeCrewSeatRuntime } from "./crewRuntimePreview.ts";
@@ -367,7 +367,10 @@ it.effect("creates approved seats and additions without starting turns", () =>
           AnalyticsService,
           AnalyticsService.of({
             record: (event, properties = {}) =>
-              Effect.sync(() => void launches.push({ event, ...properties })),
+              Effect.sync(() => {
+                launches.push({ event, ...properties });
+                return true;
+              }),
             flush: Effect.void,
             recordOwners: () => Effect.void,
           }),
@@ -1811,7 +1814,7 @@ const unitFixture = Effect.gen(function* () {
     crewLaunchLayer,
     archiveCrewLayer.pipe(
       Layer.provide(archiveAgent),
-      Layer.provide(playbookStoreLayer),
+      Layer.provide(playbookStoreTestLayer),
       Layer.provide(
         Layer.mock(CrewWorktrees)({
           cleanup: () => Effect.succeed([]),
@@ -2228,7 +2231,7 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it.effect("records a playbook Crew's step owners and surfaces a taken step unwrapped", () =>
+it.effect("ignores a legacy fixed plan when launching and adding seats", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;
     const codex = provider("codex", "codex", [{ slug: "gpt-5.6-sol", options: ["high"] }]);
@@ -2241,15 +2244,6 @@ it.effect("records a playbook Crew's step owners and surfaces a taken step unwra
     yield* Effect.gen(function* () {
       const launcher = yield* CrewLaunchService;
       const crews = yield* AgentCrewInstanceService;
-      const playbook = {
-        name: "release",
-        definitionPath: "/repo/.j5/playbooks/release.yaml",
-        title: "Release",
-        steps: [
-          { id: "plan", title: "Plan the release" },
-          { id: "review", title: "Review" },
-        ],
-      };
       const custom = (name: string, steps?: ReadonlyArray<string>) => ({
         workspace: { type: "shared" as const },
         name,
@@ -2266,49 +2260,48 @@ it.effect("records a playbook Crew's step owners and surfaces a taken step unwra
         displayName: "Release Crew",
         seats: [custom("planner", ["plan"]), custom("helper")],
         brief: "Ship it.",
-        playbook,
       });
-      assert.deepStrictEqual(instance.playbook, {
-        name: "release",
-        definitionPath: playbook.definitionPath,
-      });
+      assert.isNull(instance.playbook);
+      // Step ownership lives on the run now; a seat's legacy steps are never recorded.
       assert.deepStrictEqual(
         instance.members.map(({ seatName, playbookStepIds }) => [seatName, playbookStepIds]),
         [
-          ["planner", ["plan"]],
-          ["helper", []],
+          ["planner", undefined],
+          ["helper", undefined],
         ],
       );
       const briefs = (yield* savedBriefs).map((row) => row.first_turn_text);
       assert.isFalse(
         (yield* Ref.get(commands)).some((command) => command.type === "message.dispatch"),
       );
-      assert.include(briefs[0], "your_steps:\n- plan: Plan the release\n</seat_playbook>");
-      assert.include(briefs[1], "your_steps: none\n</seat_playbook>");
+      assert.notInclude(briefs[0], "<seat_playbook>");
+      assert.notInclude(briefs[1], "<seat_playbook>");
 
-      const sent = (yield* Ref.get(commands)).length;
-      const refused = yield* launcher
-        .addSeats({
-          providerSessionId: "session",
-          requestKey: "rival",
-          pick: "person",
-          captain,
-          instance,
-          seats: [custom("rival", ["plan"])],
-          playbook,
-        })
-        .pipe(Effect.flip);
-      assert.equal(refused._tag, "CrewStepAlreadyOwnedError");
-      assert.lengthOf(yield* Ref.get(commands), sent);
+      const added = yield* launcher.addSeats({
+        providerSessionId: "session",
+        requestKey: "rival",
+        pick: "person",
+        captain,
+        instance,
+        seats: [custom("rival", ["plan"])],
+      });
+      assert.equal(added.instance.members.length, 3);
       assert.deepStrictEqual(
-        (yield* crews.read(instance.id))?.members.map(({ seatName }) => seatName),
-        ["planner", "helper"],
+        (yield* crews.read(instance.id))?.members.map(({ seatName, playbookStepIds }) => [
+          seatName,
+          playbookStepIds,
+        ]),
+        [
+          ["planner", undefined],
+          ["helper", undefined],
+          ["rival", undefined],
+        ],
       );
     }).pipe(Effect.provide(layer));
   }),
 );
 
-it.effect("a relaunch after a failed link stores the re-approved seat's steps", () =>
+it.effect("a relaunch after a failed link records no legacy seat steps", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;
     const codex = provider("codex", "codex", [{ slug: "gpt-5.6-sol", options: ["high"] }]);
@@ -2328,12 +2321,6 @@ it.effect("a relaunch after a failed link stores the re-approved seat's steps", 
         captain,
         displayName: "Release Crew",
         brief: "Ship it.",
-        playbook: {
-          name: "release",
-          definitionPath: "/repo/.j5/playbooks/release.yaml",
-          title: "Release",
-          steps: [{ id: "plan", title: "Plan" }],
-        },
       };
       const seat = (steps?: ReadonlyArray<string>) => ({
         workspace: { type: "shared" as const },
@@ -2365,7 +2352,7 @@ it.effect("a relaunch after a failed link stores the re-approved seat's steps", 
           seatName,
           playbookStepIds,
         ]),
-        [["planner", []]],
+        [["planner", undefined]],
       );
     }).pipe(Effect.provide(layer));
   }),

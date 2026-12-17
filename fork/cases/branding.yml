@@ -1,4 +1,4 @@
-what: People, operating systems, installers and links see J5 Code where upstream says T3 Code, in its name, app IDs, URL scheme, homes, hosts, j5 command and icons.
+what: J5 Code uses its own product name, app and team IDs, icons, wordmark, hosts, repository slug, branch prefixes and other system names wherever a display name change alone cannot explain the edit.
 seam: Upstream files read identity values from scripts/lib/j5-branding.ts where they can, or carry the J5 value in place; icons and splash images are swapped.
 home: BRANDING.md
 decision: D25
@@ -15,28 +15,15 @@ paths:
   - apps/desktop/src/app/DesktopAppIdentity.test.ts
   - apps/desktop/src/app/DesktopAppIdentity.ts
   - apps/desktop/src/app/DesktopClerk.test.ts
-  - apps/desktop/src/app/DesktopConfig.ts
-  - apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts
-  - apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts
   - apps/desktop/src/app/DesktopEarlyElectronStartup.ts
   - apps/desktop/src/app/DesktopEnvironment.test.ts
   - apps/desktop/src/app/DesktopEnvironment.ts
   - apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts
-  - apps/desktop/src/app/DesktopObservability.test.ts
   - apps/desktop/src/app/DesktopPreReadyPlatform.test.ts
   - apps/desktop/src/app/DesktopStartupRecovery.ts
-  - apps/desktop/src/app/DesktopStatePaths.ts
-  - apps/desktop/src/backend/DesktopBackendConfiguration.test.ts
-  - apps/desktop/src/backend/DesktopBackendConfiguration.ts
   - apps/desktop/src/backend/DesktopHomeOwner.ts
-  - apps/desktop/src/backend/DesktopServerExposure.test.ts
   - apps/desktop/src/electron/ElectronProtocol.ts
-  - apps/desktop/src/settings/DesktopAppSettings.test.ts
-  - apps/desktop/src/settings/DesktopClientSettings.test.ts
-  - apps/desktop/src/settings/DesktopSavedEnvironments.test.ts
-  - apps/desktop/src/updates/updatesTestHarness.ts
   - apps/desktop/src/window/DesktopWindow.test.ts
-  - apps/desktop/src/wsl/DesktopWslServerTree.test.ts
   - apps/mobile/app.config.test.ts
   - apps/mobile/app.config.ts
   - apps/mobile/assets/android-icon-background-dev.png
@@ -49,22 +36,17 @@ paths:
   - apps/mobile/assets/android-splash-icon-prod.png
   - apps/mobile/package.json
   - apps/mobile/src/App.tsx
-  - apps/mobile/src/features/connection/pairing.test.ts
-  - apps/mobile/src/features/connection/pairing.ts
-  - apps/mobile/src/widgets/AgentActivity.tsx
   - apps/server/package.json
+  - apps/server/src/auth/McpOAuth.ts
   - apps/server/src/binCli.ts
   - apps/server/src/cli/browser.ts
-  - apps/server/src/cli/install.ts
   - apps/server/src/cli/policy.ts
   - apps/server/src/cli/server.ts
   - apps/server/src/cli/theme.ts
   - apps/server/src/cli/thread.ts
   - apps/server/src/cli/up.test.ts
   - apps/server/src/cli/up.ts
-  - apps/server/src/cliCompileCache.ts
   - apps/server/src/cloud/selfUpdate.ts
-  - apps/server/src/cloud/servicePreflight.ts
   - apps/server/src/cloud/serviceProtection.ts
   - apps/server/src/httpCors.ts
   - apps/server/src/mcp/McpInvocationContext.ts
@@ -77,7 +59,6 @@ paths:
   - apps/server/src/triage/triagePrompt.ts
   - apps/web/index.html
   - apps/web/public/.well-known/apple-app-site-association.json
-  - apps/web/public/.well-known/assetlinks.json
   - apps/web/public/apple-touch-icon.png
   - apps/web/public/favicon-16x16.png
   - apps/web/public/favicon-32x32.png
@@ -95,7 +76,6 @@ paths:
   - apps/web/src/components/sidebar/SidebarChrome.tsx
   - apps/web/src/components/ui/standalone-page.tsx
   - apps/web/src/legalLinks.ts
-  - apps/web/src/lib/bootError.test.ts
   - apps/web/src/lib/bootError.ts
   - apps/web/src/routes/_chat.index.tsx
   - apps/web/tsconfig.json
@@ -134,6 +114,7 @@ paths:
   - packages/contracts/src/orchestratorMcp.ts
   - packages/contracts/src/settings.ts
   - packages/provider-core/src/server/orchestrationInstructions.ts
+  - packages/provider-core/src/server/runtimeInstructions.ts
   - packages/shared/src/codexAuthHandoff.ts
   - packages/shared/src/git.ts
   - packages/shared/src/managedPolicyFile.ts
@@ -148,8 +129,6 @@ paths:
   - .agents/skills/test-t3-mobile/scripts/pair-client.sh
   - .github/triage/PLAYBOOK.md
   - apps/desktop/src/app/CodexAuthCallback.test.ts
-  - apps/desktop/src/app/DesktopCliCommand.test.ts
-  - apps/desktop/src/app/DesktopCliShim.test.ts
   - apps/desktop/src/app/DesktopLifecycle.test.ts
   - apps/desktop/src/wsl/DesktopWslBackend.ts
   - apps/mobile/eas.json
@@ -159,31 +138,25 @@ paths:
   - apps/mobile/src/features/settings/lib/legal-document-url.test.ts
   - apps/mobile/src/features/settings/lib/legal-document-url.ts
   - apps/mobile/src/features/threads/thread-work-log.tsx
-  - apps/mobile/src/features/triage/useStartTriage.ts
-  - apps/mobile/src/lib/appLinking.test.ts
-  - apps/mobile/src/lib/appLinking.ts
   - apps/mobile/src/widgets/AgentActivityWidget.tsx
   - apps/server/README.md
   - apps/server/src/auth/EnvironmentAuth.test.ts
   - apps/server/src/cli/connect.ts
   - apps/server/src/cli/doctor.ts
-  - apps/server/src/cli/install.test.ts
+  - apps/server/src/cli/feedback.test.ts
+  - apps/server/src/cli/feedback.ts
   - apps/server/src/cli/invocation.test.ts
+  - apps/server/src/cli/policy.test.ts
   - apps/server/src/cli/runningServer.ts
-  - apps/server/src/cli/service.test.ts
   - apps/server/src/cli/service.ts
-  - apps/server/src/cli/uninstall.test.ts
   - apps/server/src/cli/update.test.ts
-  - apps/server/src/cliCompileCache.test.ts
-  - apps/server/src/cloud/CliTokenManager.test.ts
-  - apps/server/src/cloud/CliTokenManager.ts
-  - apps/server/src/cloud/CloudLink.ts
-  - apps/server/src/cloud/ConnectReachability.test.ts
+  - apps/server/src/cli/workflow.test.ts
+  - apps/server/src/cli/workflow.ts
   - apps/server/src/cloud/ConnectReachability.ts
   - apps/server/src/cloud/relayResponse.ts
-  - apps/server/src/cloud/serviceLauncherClient.test.ts
-  - apps/server/src/cloud/servicePreflight.test.ts
   - apps/server/src/cloud/serviceProtection.test.ts
+  - apps/server/src/feedback/FeedbackReport.ts
+  - apps/server/src/feedback/FeedbackService.test.ts
   - apps/server/src/git/GitManager.test.ts
   - apps/server/src/git/GitManager.ts
   - apps/server/src/orchestration-v2/ThreadLaunchService.test.ts
@@ -193,44 +166,37 @@ paths:
   - apps/server/src/preview/PreviewBrowser.ts
   - apps/server/src/preview/PreviewBrowserHost.test.ts
   - apps/server/src/preview/PreviewBrowserHost.ts
-  - apps/server/src/process/agentScope.test.ts
   - apps/server/src/project/ManagedProjectFolders.ts
+  - apps/server/src/mcp/toolkits/feedback/tools.ts
+  - apps/server/src/workflows/Workflows.ts
   - apps/web/package.json
   - apps/web/src/components/HostedEmptyState.tsx
   - apps/web/src/components/auth/ConnectAgentSurface.tsx
   - apps/web/src/components/chat/TimelineToolActivityIcon.tsx
   - apps/web/src/components/chat/V2LifecycleRow.tsx
   - apps/web/src/components/chat/turnDetailAnnouncement.ts
-  - apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
-  - apps/web/src/components/desktop/DesktopWebLinkCoordinator.browser.test.tsx
-  - apps/web/src/components/desktopUpdate.logic.test.ts
   - apps/web/src/components/mcp/UseInAnotherAppDialog.tsx
   - apps/web/src/components/settings/BranchNamingSettings.tsx
   - apps/web/src/components/settings/SettingsFontPreviews.tsx
   - apps/web/src/components/sidebar/SidebarFolderDrop.tsx
+  - apps/web/src/components/workflows/WorkflowRunsView.tsx
   - apps/web/src/hooks/useStartTriage.ts
-  - apps/web/src/state/desktopCliCommand.ts
   - apps/web/src/versionSkew.test.ts
   - packages/client-runtime/src/connection/compatibility.ts
   - packages/client-runtime/src/connection/diagnosis.test.ts
   - packages/client-runtime/src/connection/diagnosis.ts
   - packages/client-runtime/src/connection/outdatedHostUpdate.ts
   - packages/client-runtime/src/connection/resolver.test.ts
-  - packages/client-runtime/src/preview/serverBrowserStream.ts
   - packages/client-runtime/src/relay/errorPresentation.ts
   - packages/client-runtime/src/state/pullRequestDiffHttp.ts
-  - packages/client-runtime/src/state/server.ts
   - packages/client-runtime/src/work-log/t3ToolSentences.ts
   - packages/contracts/src/orchestrationV2.test.ts
   - packages/shared/src/codexAuthHandoff.test.ts
   - packages/shared/src/git.test.ts
   - packages/shared/src/providerAuthReturnUrl.test.ts
-  - packages/shared/src/remote.test.ts
-  - packages/shared/src/remote.ts
   - packages/source-control-bitbucket/src/server/BitbucketApi.test.ts
   - packages/source-control-bitbucket/src/server/BitbucketApi.ts
   - packages/source-control-github/src/server/githubStackRebase.ts
-  - packages/ssh/src/launcherTestHarness.ts
   - packages/ssh/src/tunnel.test.ts
   - scripts/install.test.ts
   - scripts/mobile-e2e.ts

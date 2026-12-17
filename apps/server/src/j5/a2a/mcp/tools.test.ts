@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { Tool } from "effect/ai";
 
+import { advertisedJsonSchema } from "../../../mcp/advertisedJsonSchema.ts";
 import { J5DelegateTaskTool } from "../../agents/agentDelegation.ts";
 import { A2A_SEND_TOOL_DESCRIPTION } from "../EnvelopeFormatter.ts";
 import { J5AttachmentUploadToolkit } from "./attachments.ts";
@@ -40,7 +41,43 @@ const decodeProposeCrew = Schema.decodeUnknownSync(J5ProposeCrewInput);
 const decodeRequestCrewMember = Schema.decodeUnknownSync(J5RequestCrewMemberInput);
 const decodeSpawnAgent = Schema.decodeUnknownSync(J5SpawnAgentInput);
 
+it.each([
+  {
+    name: "delegate_task.persona",
+    tool: J5DelegateTaskTool,
+    field: "persona",
+    description:
+      "Persona ID to run the child as, taken from an @persona:ID mention or the Settings → Agent Setup library. The server applies its instructions, model route, reasoning, and runtime policy. Omit target and runtimeMode when passing persona, except target.environmentId to run it on a peered J5 machine.",
+  },
+  {
+    name: "j5_spawn_agent.persona",
+    tool: J5SpawnAgentTool,
+    field: "persona",
+    description:
+      "Persona id from j5_list_personas. The spawn runs with that persona's instructions and access level. Omit provider, model, and reasoning to let the server choose from the persona's ordered entries; set them only to pin one of those entries.",
+  },
+  {
+    name: "j5_spawn_agent.environment_id",
+    tool: J5SpawnAgentTool,
+    field: "environment_id",
+    description:
+      "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
+  },
+])("publishes $name in the serialized MCP schema", ({ tool, field, description }) => {
+  const schema = JSON.parse(JSON.stringify(advertisedJsonSchema(tool))) as {
+    properties: Record<string, unknown>;
+    required: string[];
+  };
+  assert.deepStrictEqual(schema.properties[field], { type: "string", description });
+  assert.notInclude(schema.required, field);
+});
+
 it.effect.each([
+  {
+    name: "j5_playbook_cancel",
+    description: J5Toolkit.tools.j5_playbook_cancel.description ?? "",
+    tool: J5Toolkit.tools.j5_playbook_cancel,
+  },
   { name: "j5_spawn_agent", description: J5_SPAWN_AGENT_DESCRIPTION, tool: J5SpawnAgentTool },
   { name: "j5_propose_crew", description: J5_PROPOSE_CREW_DESCRIPTION, tool: J5ProposeCrewTool },
   {
@@ -94,6 +131,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
   assert.include(J5SpawnAgentTool.description ?? "", "set them only to pin one of those entries");
   // Exact on purpose: no tool answers the Inbox's worktree cleanup approval; only a person can.
   assert.sameMembers(Object.keys(J5Toolkit.tools), [
+    "j5_playbook_assign",
     "j5_playbook_back",
     "j5_playbook_cancel",
     "j5_playbook_complete",
@@ -101,7 +139,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     "j5_playbook_list",
     "j5_playbook_next",
     "j5_playbook_read",
-    "j5_playbook_reselect",
+    "j5_playbook_revise",
     "j5_playbook_save",
     "j5_playbook_start",
     "j5_send_message",
@@ -291,6 +329,7 @@ it("says which of the two ways to get help each tool serves", () => {
   assert.include(J5DelegateTaskTool.description, "the first of the two ways to get help");
 });
 
-it("tells a Captain proposing a crew how a playbook shapes the roster", () => {
-  assert.include(J5_PROPOSE_CREW_DESCRIPTION, "For a crew built from a playbook");
+it("does not advertise fixed Crew playbook step ownership", () => {
+  assert.notInclude(J5_PROPOSE_CREW_DESCRIPTION, "For a crew built from a playbook");
+  assert.notInclude(J5_REQUEST_CREW_MEMBER_DESCRIPTION, "unfinished steps");
 });

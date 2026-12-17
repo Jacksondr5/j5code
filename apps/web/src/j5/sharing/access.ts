@@ -28,7 +28,9 @@ import { useEnvironmentScope } from "../../state/session";
 import { j5Sharing } from "../state";
 import { provideSharingMenuAccess, provideSharingServerOwner } from "./sharingMenu";
 import { provideSharingStart } from "./startAccess";
+import { provideServerOwner } from "./serverOwner";
 import { provideSharingThreadOperability } from "./threadOperability";
+import { addProjectOffered } from "./upstreamDoors.logic";
 
 export { j5Sharing };
 
@@ -91,6 +93,18 @@ export function useCanOperateThread(
   threadId: ThreadId | null,
 ): boolean {
   const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  return useThreadLevelOperates(environmentId, threadId) && permitted;
+}
+
+/**
+ * The level half of `useCanOperateThread`, beside upstream's own check for settle, snooze and
+ * their undo: those queue while a server is offline, so upstream asks only that the server has
+ * not denied the permission.
+ */
+export function useThreadLevelOperates(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+): boolean {
   const access = useConnectionAccess(environmentId);
   const threadLevel = useThreadLevel(environmentId, threadId);
   // The thread's project, from the thread or, for a draft the server does not know yet, from the
@@ -106,7 +120,7 @@ export function useCanOperateThread(
     threadLevel,
     projectId: shellProjectId ?? draftProjectId,
   });
-  return permitted && sharingAllowsOperate({ access, level });
+  return sharingAllowsOperate({ access, level });
 }
 
 // Where this connection may start something, read across every server at once so that a list of
@@ -247,6 +261,23 @@ provideSharingServerOwner((environmentId) =>
   isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
 );
 
+provideServerOwner((environmentId) =>
+  isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
+);
+
+const addProjectOfferedAtom = Atom.make((get) =>
+  addProjectOffered(
+    [...get(environmentCatalog.catalogValueAtom).entries.keys()].map((id) =>
+      get(j5Sharing.connectionAccess(id)),
+    ),
+  ),
+).pipe(Atom.withLabel("j5:access:add-project-offered"));
+
+/** Whether upstream's "Add project" in the Projects picker is shown; see `addProjectOffered`. */
+export function useAddProjectOffered(): boolean {
+  return useAtomValue(addProjectOfferedAtom);
+}
+
 const ownership = createSharingOwnershipAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   sharing: j5Sharing,
@@ -259,6 +290,11 @@ const ownership = createSharingOwnershipAtoms({
  */
 export function useNarrowEnvironmentIds(): ReadonlySet<EnvironmentId> {
   return useAtomValue(ownership.narrowEnvironmentIds);
+}
+
+/** The servers known to keep their workflows from this person (People and access AC96). */
+export function useWorkflowsWithheldEnvironmentIds(): ReadonlySet<EnvironmentId> {
+  return useAtomValue(ownership.workflowsWithheldEnvironmentIds);
 }
 
 /** Whether there is at least one server and this person reaches less than the whole of each. */

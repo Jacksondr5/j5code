@@ -51,12 +51,18 @@ export const withoutAgentCliOnPath = Effect.fn("j5.cli.withoutAgentCliOnPath")(f
   const environment = yield* HostProcess.Environment;
   const delimiter = (yield* HostProcess.Platform) === "win32" ? ";" : ":";
   const directory = agentCliDirectory(path, baseDir);
+  const cwd = yield* HostProcess.WorkingDirectory;
+  const searchPath = environment["PATH"] ?? "";
+  // A shell reads an empty or relative entry of a nonempty PATH from the working directory,
+  // which can be `<home>/bin` itself.
+  const named = (entry: string) =>
+    delimiter === ":" && searchPath.length > 0 ? path.resolve(cwd, entry) : entry;
   return yield* lookup.pipe(
     Effect.provideService(HostProcess.Environment, {
       ...environment,
-      PATH: (environment["PATH"] ?? "")
+      PATH: searchPath
         .split(delimiter)
-        .filter((entry) => entry !== directory)
+        .filter((entry) => named(entry) !== directory)
         .join(delimiter),
     }),
   );

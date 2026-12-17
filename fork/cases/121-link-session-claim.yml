@@ -1,4 +1,4 @@
-what: A link's session on the other server can be found and ended, and link messages never show a line's address.
+what: The other server records which server holds a link's session, and link messages never show a line's address.
 seam: server.ts builds PeerForwarding over J5's EnvironmentLinkService layer around upstream's PeerLinks; PeerLinks names addresses through lineAddress helpers.
 home: apps/server/src/j5/a2a/EnvironmentLinkService.ts
 decision: D47

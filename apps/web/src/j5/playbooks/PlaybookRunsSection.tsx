@@ -88,13 +88,11 @@ function PlaybookRunCard({
         </h3>
         <Badge
           variant={
-            run.issue
-              ? "warning"
-              : run.status === "completed"
-                ? "success"
-                : run.status === "active"
-                  ? "default"
-                  : "secondary"
+            run.status === "completed"
+              ? "success"
+              : run.status === "active"
+                ? "default"
+                : "secondary"
           }
         >
           {display.status}
@@ -175,9 +173,12 @@ function PlaybookRunCard({
           </T>
         )}
       </p>
-      {run.issue && (
+      {display.revisionHistory && (
+        <p className="mt-1 text-xs text-muted-foreground">{display.revisionHistory}</p>
+      )}
+      {display.cancelReason && (
         <p role="status" className="mt-3 text-sm text-warning">
-          {run.issue.message}
+          {display.cancelReason}
         </p>
       )}
     </article>

@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const harness = vi.hoisted(() => ({
+  captain: true,
   asks: [] as Array<{ exchangeId: string }>,
   gates: [] as Array<{ id: string; title: string; name: string; count: string }>,
 }));
@@ -26,7 +27,7 @@ vi.mock("./AttentionCarousel", () => ({
   ROW_EXITING: {},
 }));
 vi.mock("../crew/crewMemberships", () => ({
-  useCrewMembership: () => ({ kind: "captain", crews: [{}] }),
+  useCrewMembership: () => (harness.captain ? { kind: "captain", crews: [{}] } : undefined),
 }));
 vi.mock("../crew/RosterGateCard", () => ({
   useRosterGates: () => harness.gates,
@@ -69,6 +70,7 @@ const carousel = () => renderer.root.findByType("AttentionCarousel" as never);
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  harness.captain = true;
   harness.asks = [{ exchangeId: "first" }];
   harness.gates = [];
   await act(async () => {
@@ -80,22 +82,31 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("leaves the expanded Playbook open when a question arrives, and shows the questions card once it folds", async () => {
-  await act(async () => carousel().props.onShownChange("playbook"));
-  const playbookCard = carousel().props.cards.find(
-    (card: { key: string }) => card.key === "playbook",
-  );
-  await act(async () => playbookCard.onPress());
-  const steps = () => renderer.root.findAllByType("PlaybookSteps" as never);
-  expect(steps()).toHaveLength(1);
+it.each([true, false])(
+  "leaves the expanded Playbook open until it folds to the new question (Captain: %s)",
+  async (captain) => {
+    harness.captain = captain;
+    if (!captain) harness.asks = [];
+    await act(async () => renderer.update(render()));
+    await act(async () => carousel().props.onShownChange("playbook"));
+    const playbookCard = carousel().props.cards.find(
+      (card: { key: string }) => card.key === "playbook",
+    );
+    await act(async () => playbookCard.onPress());
+    const steps = () => renderer.root.findAllByType("PlaybookSteps" as never);
+    expect(steps()).toHaveLength(1);
 
-  harness.asks = [{ exchangeId: "first" }, { exchangeId: "second" }];
-  await act(async () => renderer.update(render()));
-  expect(steps()).toHaveLength(1);
+    harness.asks = [
+      ...harness.asks,
+      { exchangeId: captain ? "second" : "exchange:j5-playbook:checkpoint" },
+    ];
+    await act(async () => renderer.update(render()));
+    expect(steps()).toHaveLength(1);
 
-  await act(async () => steps()[0]!.props.onFold());
-  expect(carousel().props.shownKey).toBe("questions");
-});
+    await act(async () => steps()[0]!.props.onFold());
+    expect(carousel().props.shownKey).toBe("questions");
+  },
+);
 
 it("keeps a lone Playbook card shown when a proposal arrives ahead of it", async () => {
   harness.asks = [];

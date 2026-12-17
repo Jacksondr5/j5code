@@ -58,7 +58,8 @@ type J5ServerServices =
   | Access
   | Identity
   | SharedConversation
-  | SharedThreads;
+  | SharedThreads
+  | PlaybookStore;
 type J5WsRpcServices = J5ServerServices | CrewSeatArchiveGuardService;
 
 /**
@@ -82,6 +83,7 @@ export const j5WsRpcServices = Effect.context<J5ServerServices>().pipe(
       Identity,
       SharedConversation,
       SharedThreads,
+      PlaybookStore,
     ),
   ),
   Effect.flatMap((services) =>

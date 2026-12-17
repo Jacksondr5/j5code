@@ -76,7 +76,7 @@ The inbox is **not** a backlog (a non-blocking note an agent wants to keep is a 
 
 ### Several people
 
-14. A server adds an ask only to the inbox of a person who can write to the asking agent's thread, and its agents are offered as someone to ask only the people who can write to their thread.
+14. A server adds an ask only to the inbox of a person who can write to the asking agent's thread, and its agents are offered as someone to ask only the people who can write to their thread. A Viewer has no asks from that server; the notice reads `<server>: you can't answer asks here.` Other Inbox items, such as a request to renew their sign-in, can still appear.
 15. In a thread more than one person can write to, an agent's address book offers "everyone here", and an ask to it reaches the inbox of everyone who can write to that thread when the ask is read, marked as for everyone. From a thread only one person can write to, "everyone here" is not offered, and an ask to it is refused, naming that person.
 16. The first reply to an ask to everyone closes it for all of them, and for the others it moves to the Replied shelf naming who answered; a later reply is refused and changes nothing.
 17. An open item a person has typed an answer into stays in place when it closes, with their text and a line saying who answered or that the agent withdrew it, until they clear the text or leave the page.

@@ -14,6 +14,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import {
+  ArchiveIcon,
   BellIcon,
   BotIcon,
   CircleHelpIcon,
@@ -71,6 +72,7 @@ const NOTICE_ICONS: Partial<Record<J5NoticeKind, LucideIcon>> = {
   "exchange-dropped": UnlinkIcon,
   "exchange-withdrawn": UndoIcon,
   "back-in-reach": PlugZapIcon,
+  "crew-archived": ArchiveIcon,
 };
 
 function J5PlatformNotice(props: {

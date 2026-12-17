@@ -53,11 +53,11 @@ const brandFree = (text: string) =>
 /** Upstream's key for a J5 English string that differs from upstream's in its brand and `PHRASES`. */
 export function upstreamKeyOf(newText: string, upstream: Catalog): string | undefined {
   const target = brandFree(newText);
-  const matches = Object.entries(upstream).filter(
-    ([, text]) =>
-      /t3|T3/.test(JSON.stringify(text)) &&
-      brandFree(withJ5Phrases(JSON.stringify(text))) === target,
-  );
+  const matches = Object.entries(upstream).filter(([, text]) => {
+    const source = JSON.stringify(text);
+    const rewritten = withJ5Phrases(source);
+    return (/t3|T3/.test(source) || rewritten !== source) && brandFree(rewritten) === target;
+  });
   return matches.length === 1 ? matches[0]![0] : undefined;
 }
 
@@ -156,6 +156,18 @@ export function rekeyLocale(input: {
     }
     if (Object.hasOwn(input.upstreamLocale, key)) {
       catalog[key] = input.upstreamLocale[key];
+      continue;
+    }
+    // The same key with the same English is the same string, so its own translation is exact.
+    const forkOwn =
+      input.fork !== undefined &&
+      Object.hasOwn(input.fork.locale, key) &&
+      JSON.stringify(input.fork.english[key]) === newEnglish
+        ? JSON.stringify(input.fork.locale[key])
+        : undefined;
+    if (forkOwn !== undefined && forkOwn !== newEnglish) {
+      catalog[key] = JSON.parse(forkOwn);
+      matched += 1;
       continue;
     }
     // One English text can carry two keys with different context; only an agreed translation counts.

@@ -39,6 +39,7 @@ import {
 import { PersonAccess, type SessionIdentity, reachPersonId } from "../sharing/PersonAccess.ts";
 import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
+import { PLAYBOOK_PERSONA_EXCHANGE_PREFIX } from "@t3tools/contracts/j5";
 import { ClientActionsService } from "./ClientActionsService.ts";
 import { crewCaptainThread } from "./crewCaptainThread.ts";
 import { EnvironmentLinkService } from "./EnvironmentLinkService.ts";
@@ -95,7 +96,6 @@ const proposalFailure = failAsJ5ActionError({
     "CrewLaunchModelNotEligibleError",
     "CrewLaunchCapError",
     "CrewLaunchSeatConflictError",
-    "CrewStepAlreadyOwnedError",
   ],
   failed: "Crew proposal operation failed.",
 });
@@ -221,13 +221,24 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         ),
       ),
     [METHODS.answerHumanExchange]: (input: AnswerHumanExchangeRequest) =>
-      personOf.pipe(
+      (input.exchangeId.startsWith(PLAYBOOK_PERSONA_EXCHANGE_PREFIX)
+        ? services(requireOwner(session, "answers the playbook's persona picks")).pipe(
+            Effect.andThen(personOf),
+          )
+        : personOf
+      ).pipe(
         Effect.flatMap((personId) =>
           actions
             .answerHumanExchange({ ...input, personId }, (reply) =>
               conversation.recordReply(personId, reply),
             )
-            .pipe(Effect.catch(failAsJ5ActionError({ failed: "Human inbox operation failed." }))),
+            .pipe(
+              Effect.catch(
+                failAsJ5ActionError({
+                  failed: "Human inbox operation failed.",
+                }),
+              ),
+            ),
         ),
       ),
     // Anyone may still reply in text, which allows nothing.

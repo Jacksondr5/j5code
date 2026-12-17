@@ -1,9 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 
+import { ProviderInstanceId } from "../providerInstance.ts";
 import { OrchestrationV2Command, OrchestrationV2PublicCommand } from "../orchestrationV2.ts";
 import {
   AgentPersonaCreateInput,
+  AgentPersonaProviderOverrides,
+  resolvePersonaIdleCompaction,
   AgentPersonaEditInput,
   AgentPersonaId,
   agentPersonaReasoningDescriptor,
@@ -20,6 +23,31 @@ const decodePersonaCreate = Schema.decodeUnknownSync(AgentPersonaCreateInput);
 const decodePersonaEdit = Schema.decodeUnknownSync(AgentPersonaEditInput);
 
 describe("agent persona contracts", () => {
+  it("keeps omitted and explicit Claude defaults distinct and rejects unrelated provider settings", () => {
+    const decode = Schema.decodeUnknownSync(AgentPersonaProviderOverrides);
+    const overrides = {
+      claudeAgent: { autoCompactWindow: "", idleCompaction: "default" },
+      secondary: { autoCompactWindow: "1000000" },
+      third: { idleCompaction: "beforeCacheExpires" },
+    };
+    expect(decode(overrides)).toEqual(overrides);
+    expect(decode({ work: { autoCompactWindow: " 100000 " } })).toEqual({
+      work: { autoCompactWindow: "100000" },
+    });
+    for (const invalid of [
+      { autoCompactWindow: "99999" },
+      { autoCompactWindow: "1000001" },
+      { autoCompactWindow: 700000 },
+      { idleCompaction: "always" },
+      { launchArgs: "--verbose" },
+      { idleCompaction: "off", homePath: "elsewhere" },
+      { env: {} },
+      { access: "full-access" },
+    ])
+      expect(() => decode({ claudeAgent: invalid })).toThrow();
+    expect(() => decode({ "invalid key": { idleCompaction: "off" } })).toThrow();
+  });
+
   it("accepts one or many ordered instance entries and rejects an empty list", () => {
     const input = {
       id: "ordered",
@@ -58,6 +86,50 @@ describe("agent persona contracts", () => {
         modelRoute: [{ instanceId: "codex", model: "first", reasoningEffort: "high" }],
       }),
     ).toThrow();
+  });
+
+  it("resolves scheduler and send modes against only the current Claude instance", () => {
+    const assignment = decodePersonaAssignment({
+      personaId: "editor",
+      definitionVersion: 1,
+      authorityPolicy: "read-only",
+      resolvedRoute: "override",
+      resolvedDriver: "claudeAgent",
+      resolvedModelSelection: { instanceId: "second", model: "other" },
+      claudeCompaction: { idleCompaction: "beforeCacheExpires" },
+    });
+    const instanceId = assignment.resolvedModelSelection.instanceId;
+    const settings = {
+      compactIdleThreads: false,
+      providerInstances: {
+        [instanceId]: { driver: assignment.resolvedDriver, config: { idleCompaction: "off" } },
+      },
+    };
+    expect(resolvePersonaIdleCompaction(settings, instanceId, assignment)).toBe(
+      "beforeCacheExpires",
+    );
+    expect(resolvePersonaIdleCompaction(settings, instanceId, undefined)).toBe("off");
+    expect(
+      resolvePersonaIdleCompaction(settings, instanceId, {
+        ...assignment,
+        claudeCompaction: { autoCompactWindow: "" },
+      }),
+    ).toBe("off");
+    expect(
+      resolvePersonaIdleCompaction(settings, instanceId, {
+        ...assignment,
+        claudeCompaction: { idleCompaction: "default" },
+      }),
+    ).toBe("onReturn");
+    expect(
+      resolvePersonaIdleCompaction(settings, instanceId, {
+        ...assignment,
+        resolvedModelSelection: {
+          ...assignment.resolvedModelSelection,
+          instanceId: ProviderInstanceId.make("another"),
+        },
+      }),
+    ).toBe("off");
   });
 
   it("rejects server-owned persona assignments on the public command boundary", () => {

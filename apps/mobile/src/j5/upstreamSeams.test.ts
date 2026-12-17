@@ -131,6 +131,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ['vi.mock("../j5/a2a/timelineState"', 'vi.mock("../j5/sharing/sharedConversation"'],
   },
   {
+    file: "lib/filePreview.test.ts",
+    record: "feedback-request-writers: the feed's feedback card reads J5's access atoms",
+    from: "",
+    reaches: ['vi.mock("../j5/sharing/guestAccess"'],
+  },
+  {
     file: "features/threads/ThreadQueueControl.tsx",
     record: "case 97: queued delivery sender and letter",
     from: "../../j5/a2a/queuedDelivery",
@@ -389,6 +395,52 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ["{T3_CONNECT_OFFERED ? <ConnectDeviceApprovalCoordinator /> : null}"],
   },
   {
+    file: "features/observability/tracing.ts",
+    record: "case 92: no Connect, so no connection traces and no switch for them",
+    from: "",
+    reaches: [
+      "  if (!hasCloudPublicConfig()) return null;\n  const config = resolveCloudPublicConfig();",
+    ],
+  },
+  {
+    file: "features/workflows/WorkflowsScreen.tsx",
+    record: "case 69: a server that keeps its workflows from a person is left out of Workflows",
+    from: "../../j5/sharing/workflowAccess",
+    reaches: ["const { environments, isReady } = useWorkflowEnvironments();"],
+  },
+  {
+    file: "Stack.tsx",
+    record: "case 69: a workflow run opened by a link on such a server says so",
+    from: "./j5/sharing/workflowAccess",
+    reaches: ["screen: workflowRoute(WorkflowRunRouteScreen),"],
+  },
+  {
+    file: "features/threads/ThreadDetailScreen.tsx",
+    record: "case 69: a Viewer of the open thread does not wake or un-settle it",
+    from: "../../j5/sharing/guestAccess",
+    reaches: [
+      "useThreadLevelWrites(props.environmentId, props.selectedThread.id) && !triageDenied;",
+    ],
+  },
+  {
+    file: "features/threads/git/ThreadRepositoryRows.tsx",
+    record: "case 73: a Viewer of the thread is not offered adding a repository to it",
+    from: "../../../j5/sharing/guestAccess",
+    reaches: ["useThreadLevelWrites(threadRef.environmentId, threadRef.threadId) && permitted;"],
+  },
+  {
+    file: "features/threads/FeedbackRequestCard.tsx",
+    record: "feedback-request-writers: a Viewer of the thread does not answer its feedback request",
+    from: "../../j5/sharing/guestAccess",
+    reaches: ["useThreadLevelWrites(props.environmentId, props.item.threadId) && permitted;"],
+  },
+  {
+    file: "features/threads/LinkedThreadSheet.tsx",
+    record: "link-pairing-not-supported: no Connect shortcut on a read-only linked thread",
+    from: "../../j5/connection/linkPairing",
+    reaches: ["{LINK_PAIRING_OFFERED ? props.action : null}"],
+  },
+  {
     file: "features/threads/ThreadHeader.tsx",
     record: "case 90: the split-view compose button follows the person's level",
     from: "../../j5/sharing/startAccess",
@@ -439,11 +491,12 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/thread-list-v2-items.tsx",
-    record: "case 90: a thread row's New thread on its branch follows the person's level",
+    record: "case 90: starting a thread or a project from a thread row follows the person's level",
     from: "../../j5/sharing/startAccess",
     reaches: [
       "useCanStartTaskIn(thread.environmentId, thread.projectId)",
       "...(thread.branch && canStartOnBranch",
+      "useCanAddProject(thread.environmentId) && canTurnThreadIntoProject(thread)",
     ],
   },
   {
@@ -453,14 +506,21 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ["useOwnersThreadMenuActions(thread.environmentId, upstreamMenuActions)"],
   },
   {
+    file: "features/pull-requests/usePullRequestThreads.ts",
+    record: "case 90: starting a thread from a pull request follows the person's project level",
+    from: "../../j5/sharing/startAccess",
+    reaches: ["useCanStartTaskIn(target.environmentId, target.input.projectId)"],
+  },
+  {
     file: "features/keyboard/CommandPalette.tsx",
-    record: "case 90: the palette's New thread and Add project follow the person's level",
+    record: "case 90: the palette's New thread, Add project and Triage follow the person's level",
     from: "../../j5/sharing/startAccess",
     reaches: [
       "const startableProjects = useStartableProjects(projects);",
       '(key !== "newTask" || startsSomewhere) && (key !== "addProject" || addsProject)',
       "activeProject && startableProjects.includes(activeProject)",
       "const openProjects = startableProjects.filter(",
+      "useCanAddProject(triageEnvironmentId)",
     ],
   },
   {

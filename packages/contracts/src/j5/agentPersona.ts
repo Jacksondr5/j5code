@@ -9,12 +9,13 @@ import {
   PositiveInt,
   ThreadId,
   TrimmedNonEmptyString,
+  TrimmedString,
 } from "../baseSchemas.ts";
-import { ProviderOptionSelections, type SelectProviderOptionDescriptor } from "../model.ts";
+import { ProviderOptionSelections } from "../model.ts";
 import { ModelSelection } from "../modelSelection.ts";
 import { RuntimeMode } from "../providerPolicy.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "../providerInstance.ts";
-import type { ServerProviderModel } from "../server.ts";
+import { ClaudeSettings, globalIdleCompaction, resolveIdleCompaction } from "../settings.ts";
 
 /**
  * J5-owned agent persona wire schemas. Upstream orchestration structs reference only
@@ -152,9 +153,30 @@ export const AgentPersonaReviewIndependence = Schema.Struct({
 });
 export type AgentPersonaReviewIndependence = typeof AgentPersonaReviewIndependence.Type;
 
+// Reuse the provider constraints without its decoding defaults. Absence means inherit.
+const ClaudeCompactionFields = Schema.Struct({
+  autoCompactWindow: Schema.optionalKey(
+    TrimmedString.pipe(Schema.decodeTo(Schema.toType(ClaudeSettings.fields.autoCompactWindow))),
+  ),
+  idleCompaction: Schema.optionalKey(Schema.toType(ClaudeSettings.fields.idleCompaction)),
+});
+export const AgentPersonaClaudeCompaction = Schema.Record(Schema.String, Schema.String)
+  .check(
+    Schema.makeFilter((fields) =>
+      Object.keys(fields).every((key) => Object.hasOwn(ClaudeCompactionFields.fields, key)),
+    ),
+  )
+  .pipe(Schema.decodeTo(ClaudeCompactionFields));
+export type AgentPersonaClaudeCompaction = typeof AgentPersonaClaudeCompaction.Type;
+export const AgentPersonaProviderOverrides = Schema.Record(
+  ProviderInstanceId,
+  AgentPersonaClaudeCompaction,
+);
+export type AgentPersonaProviderOverrides = typeof AgentPersonaProviderOverrides.Type;
+
 /**
  * Launch-time provenance; definitionDigest references an environment-owned snapshot. The model
- * fields (`resolved*`) follow a person's model switch; everything else is fixed at launch.
+ * fields and active compaction settings follow a person's model switch.
  */
 export const OrchestrationV2AgentPersonaAssignment = Schema.Struct({
   personaId: AgentPersonaId,
@@ -166,6 +188,8 @@ export const OrchestrationV2AgentPersonaAssignment = Schema.Struct({
   resolvedEntryIndex: Schema.optional(NonNegativeInt),
   resolvedDriver: ProviderDriverKind,
   resolvedModelSelection: ModelSelection,
+  /** Only the active Claude instance's settings from the launch snapshot. */
+  claudeCompaction: Schema.optional(AgentPersonaClaudeCompaction),
   /** Human-approved crew access, independent of the persona behavior instructions. */
   runtimeModeOverride: Schema.optional(RuntimeMode),
   /** The snapshot carries instructions the person edited at launch, so it never matches the library's. */
@@ -179,6 +203,20 @@ export const OrchestrationV2AgentPersonaAssignment = Schema.Struct({
 });
 export type OrchestrationV2AgentPersonaAssignment =
   typeof OrchestrationV2AgentPersonaAssignment.Type;
+
+export function resolvePersonaIdleCompaction(
+  settings: Parameters<typeof resolveIdleCompaction>[0],
+  instanceId: ProviderInstanceId,
+  assignment: OrchestrationV2AgentPersonaAssignment | undefined,
+) {
+  const mode =
+    assignment?.resolvedModelSelection.instanceId === instanceId
+      ? assignment.claudeCompaction?.idleCompaction
+      : undefined;
+  return mode === "default"
+    ? globalIdleCompaction(settings)
+    : (mode ?? resolveIdleCompaction(settings, instanceId));
+}
 
 /** The assignment as the server issues it in commands, where only known policies are valid. */
 export const OrchestrationV2AgentPersonaCommandAssignment = Schema.Struct({
@@ -305,6 +343,7 @@ export const AgentPersonaDefinition = Schema.Struct({
   instructions: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32768)),
   // Absent unless set, so a definition saved before the flag keeps its digest.
   independentReviewer: Schema.optional(Schema.Boolean),
+  providerOverrides: Schema.optional(AgentPersonaProviderOverrides),
 });
 export type AgentPersonaDefinition = typeof AgentPersonaDefinition.Type;
 
@@ -349,32 +388,10 @@ export const AgentPersonaModelEntryStatus = Schema.Struct({
 });
 export type AgentPersonaModelEntryStatus = typeof AgentPersonaModelEntryStatus.Type;
 
-/**
- * The select option that carries a model's reasoning level. Providers name it differently:
- * Codex and Grok `reasoningEffort`, Claude and Cursor `effort` or `reasoning`, OpenCode
- * `variant`, Pi `thinking`, Antigravity `thought_level` or `thinking_level`.
- */
-export function agentPersonaReasoningDescriptor(
-  model: Pick<ServerProviderModel, "capabilities"> | undefined,
-): SelectProviderOptionDescriptor | undefined {
-  for (const descriptor of model?.capabilities?.optionDescriptors ?? []) {
-    if (descriptor.type === "select" && isAgentPersonaReasoningOptionId(descriptor.id))
-      return descriptor;
-  }
-  return undefined;
-}
-export const AGENT_PERSONA_REASONING_OPTION_IDS = [
-  "reasoningEffort",
-  "effort",
-  "reasoning",
-  "variant",
-  "thinking",
-  "thought_level",
-  "thinking_level",
-] as const;
-const reasoningOptionIds = new Set<string>(AGENT_PERSONA_REASONING_OPTION_IDS);
-export const isAgentPersonaReasoningOptionId = (id: string) => reasoningOptionIds.has(id);
+export * from "./agentPersonaReasoning.ts";
+
 export const AgentPersonaEditableDetails = Schema.Struct({
+  providerOverrides: Schema.optional(AgentPersonaProviderOverrides),
   definitionDigest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   modelRoute: AgentPersonaModelRoute,
 });
@@ -393,6 +410,7 @@ export const AgentPersonaEditInput = Schema.Struct({
   modelRoute: AgentPersonaModelRoute,
   /** Omitted keeps the stored flag, so an older client cannot clear it. */
   independentReviewer: Schema.optional(Schema.Boolean),
+  providerOverrides: Schema.optional(AgentPersonaProviderOverrides),
 });
 export type AgentPersonaEditInput = typeof AgentPersonaEditInput.Type;
 
@@ -412,6 +430,7 @@ export const AgentPersonaDefinitionView = Schema.Struct({
   models: Schema.optional(Schema.NonEmptyArray(AgentPersonaModelEntry)),
   access: Schema.optional(AgentPersonaAccess),
   independentReviewer: Schema.optional(Schema.Boolean),
+  providerOverrides: Schema.optional(AgentPersonaProviderOverrides),
 });
 export type AgentPersonaDefinitionView = typeof AgentPersonaDefinitionView.Type;
 
@@ -424,6 +443,7 @@ export const AgentPersonaCreateInput = Schema.Struct({
   access: AgentPersonaAccess,
   modelRoute: AgentPersonaModelRoute,
   independentReviewer: Schema.optional(Schema.Boolean),
+  providerOverrides: Schema.optional(AgentPersonaProviderOverrides),
 });
 export type AgentPersonaCreateInput = typeof AgentPersonaCreateInput.Type;
 

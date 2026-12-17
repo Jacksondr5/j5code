@@ -5,6 +5,11 @@ import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
   EventId,
+  MessageId,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2Run,
+  RunId,
+  ScheduledTaskId,
   ProjectId,
   ProviderInstanceId,
   ProviderDriverKind,
@@ -25,6 +30,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 import { stringify } from "yaml";
 
 import { ServerConfig } from "../../config.ts";
@@ -51,7 +57,8 @@ import { J5ToolkitHandlersLive } from "../a2a/mcp/handlers.ts";
 import { J5Toolkit } from "../a2a/mcp/tools.ts";
 import { layer as agentCrewInstanceLayer } from "../a2a/AgentCrewInstanceService.ts";
 import { layer as playbookCrewRelayLayer } from "./PlaybookCrewRelay.ts";
-import { makePlaybookStore, PlaybookStore } from "./PlaybookStore.ts";
+import { PlaybookStore } from "./PlaybookStore.ts";
+import { makePlaybookStoreForTests } from "./testFixtures.ts";
 import type { playbookTools } from "./mcp.ts";
 
 const owner = ThreadId.make("thread:playbook-mcp:worktree");
@@ -87,8 +94,51 @@ const sample = (title: string) => ({
   ],
 });
 
+const kickoffRecords = (threadId: ThreadId, text = "Check current work.", source?: string) => {
+  const time = DateTime.makeUnsafe(createdAt);
+  const shell = liveThreadShell(threadId);
+  const runId = RunId.make("run:mcp-test");
+  const messageId = MessageId.make("message:launch");
+  const run: OrchestrationV2Run = {
+    id: runId,
+    ordinal: 1,
+    status: "running",
+    threadId,
+    providerInstanceId: shell.providerInstanceId,
+    modelSelection: shell.modelSelection,
+    providerThreadId: null,
+    userMessageId: messageId,
+    rootNodeId: null,
+    activeAttemptId: null,
+    requestedAt: time,
+    startedAt: time,
+    completedAt: null,
+    checkpointId: null,
+    contextHandoffId: null,
+  };
+  const message: OrchestrationV2ConversationMessage = {
+    id: messageId,
+    threadId,
+    runId,
+    nodeId: null,
+    role: "user",
+    text,
+    attachments: [],
+    streaming: false,
+    createdBy: source === "agent" ? "agent" : "user",
+    creationSource: "web",
+    createdAt: time,
+    updatedAt: time,
+    ...(source === "scheduled" ? { scheduledTaskId: ScheduledTaskId.make("weekly") } : {}),
+  };
+  return { runs: [run] as const, messages: [message] as const };
+};
 const makeFixture = (
   shell: (threadId: ThreadId) => ReturnType<typeof liveThreadShell> = liveThreadShell,
+  runRecords: (threadId: ThreadId) => {
+    readonly runs: ReadonlyArray<OrchestrationV2Run>;
+    readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
+  } = (threadId) => kickoffRecords(threadId),
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -108,15 +158,15 @@ const makeFixture = (
     }
     yield* runJ5A2AMigrations();
     yield* seedPlaybookOwners([owner, rootOwner]);
-    const store = yield* makePlaybookStore;
+    const store = yield* makePlaybookStoreForTests;
     const services = Layer.mergeAll(
       Layer.succeed(PlaybookStore, store),
       Layer.mock(ThreadManagementService)({
         // The access gate reads the calling thread before each tool.
         getThreadShell: (threadId) => Effect.succeed(shell(threadId)),
         getThreadRecords: (threadId) =>
-          Effect.succeed(
-            emptyProjection({
+          Effect.succeed({
+            ...emptyProjection({
               id: EventId.make(`created:${threadId}`),
               type: "thread.created",
               threadId,
@@ -154,7 +204,8 @@ const makeFixture = (
                 deletedAt: null,
               },
             }),
-          ),
+            ...runRecords(threadId),
+          }),
       }),
       Layer.mock(ProjectService)({
         getById: () =>
@@ -205,6 +256,30 @@ const makeFixture = (
     return { call, fs, path, worktree, projectRoot };
   });
 const fixture = makeFixture();
+const stampActiveTurn = Effect.fn("test.stampActiveTurn")(function* (
+  source: "owner" | "collaborator" | "scheduled" | "unattributed" | "agent" | "revoked",
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const messageId = "message:launch";
+  const person = "human:active-turn";
+  if (source === "unattributed") {
+    yield* sql`INSERT INTO j5_a2a_shared_thread (thread_id, shared_at) VALUES (${owner}, ${createdAt})`;
+    return;
+  }
+  yield* sql`
+    INSERT INTO j5_a2a_human_person (person_id, is_local_operator, created_at)
+    VALUES (${person}, 0, ${createdAt})
+  `;
+  yield* sql`
+    INSERT INTO j5_a2a_person_level (person_id, scope_kind, scope_id, level, created_at, updated_at)
+    VALUES (${person}, 'server', '', ${source === "collaborator" || source === "revoked" ? "collaborator" : "owner"},
+      ${createdAt}, ${createdAt})
+  `;
+  yield* sql`
+    INSERT INTO j5_a2a_message_author (thread_id, message_id, person_id, level, stored_prefix, created_at)
+    VALUES (${owner}, ${messageId}, ${person}, ${source === "collaborator" ? "collaborator" : "owner"}, '', ${createdAt})
+  `;
+});
 const TestLayer = Layer.mergeAll(
   NodeSqliteClient.layer({ filename: ":memory:" }),
   Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
@@ -327,7 +402,6 @@ it.effect("denies a different owner and every tool when orchestration capability
         yield* call("j5_playbook_next", movement, scope),
         yield* call("j5_playbook_back", movement, scope),
         yield* call("j5_playbook_complete", movement, scope),
-        yield* call("j5_playbook_reselect", { ...movement, stepId: "review" }, scope),
         yield* call("j5_playbook_cancel", { runId: run.runId, client_request_id: "denied" }, scope),
       ];
       for (const response of responses) {
@@ -350,7 +424,7 @@ it.effect("denies a different owner and every tool when orchestration capability
   }).pipe(Effect.scoped, Effect.provide(TestLayer)),
 );
 
-it.effect("returns actionable live-file errors and recovers or cancels through the toolkit", () =>
+it.effect("keeps the saved step after library edits and deletion through the toolkit", () =>
   Effect.gen(function* () {
     const { call, fs, path, worktree } = yield* fixture;
     const started = yield* call("j5_playbook_start", { name: "demo", client_request_id: "start" });
@@ -360,25 +434,11 @@ it.effect("returns actionable live-file errors and recovers or cancels through t
       file,
       stringify({ ...sample("Edited playbook"), steps: sample("Edited").steps.slice(1) }),
     );
-    const missing = yield* call("j5_playbook_current", { runId: run.runId });
-    assert.isTrue(missing.isFailure);
-    assert.deepStrictEqual((yield* decodeFailure(missing.result)).availableStepIds, [
-      "implement",
-      "review",
-    ]);
-    const recovered = yield* call("j5_playbook_reselect", {
-      runId: run.runId,
-      expectedStepId: "research",
-      stepId: "implement",
-      client_request_id: "recover",
-    });
-    assert.equal(
-      (yield* decodeStep(recovered.result)).currentStep?.prompt,
-      "Append BETA to your notes.",
-    );
+    const current = yield* call("j5_playbook_current", { runId: run.runId });
+    assert.equal((yield* decodeStep(current.result)).currentStepId, "research");
     yield* fs.remove(file);
-    const invalid = yield* call("j5_playbook_current", { runId: run.runId });
-    assert.equal((yield* decodeFailure(invalid.result)).code, "invalid_definition");
+    const replayed = yield* call("j5_playbook_start", { name: "demo", client_request_id: "start" });
+    assert.equal((yield* decodeStep(replayed.result)).runId, run.runId);
     const cancelled = yield* call("j5_playbook_cancel", {
       runId: run.runId,
       client_request_id: "cancel",
@@ -409,7 +469,7 @@ it.effect("reads step personas and warnings through the toolkit and still starts
       code: "persona_disabled" as const,
       stepId: "research",
       persona: "planner",
-      message: `Step "research" names persona "planner", which is turned off.`,
+      message: `Step "research" has a required persona disabled in this environment: "planner".`,
     };
     const listed = yield* decodeListed((yield* call("j5_playbook_list", {})).result);
     assert.isNull(listed.playbooks[0]?.issue);
@@ -434,11 +494,42 @@ it.effect("reads step personas and warnings through the toolkit and still starts
 
     const started = yield* call("j5_playbook_start", { name: "demo", client_request_id: "start" });
     assert.isFalse(started.isFailure);
-    assert.equal((yield* decodeStep(started.result)).currentStep?.persona, "planner");
+    const blocked = yield* decodeStep(started.result);
+    assert.equal(blocked.status, "active");
+    assert.equal(blocked.delivery?.state, "blocked");
+    assert.isNull(blocked.currentStep);
+    assert.equal(blocked.requiredPersonas?.[0]?.status, "unavailable");
+    const current = yield* call("j5_playbook_current", {});
+    assert.isFalse(current.isFailure);
+    assert.deepEqual(yield* decodeStep(current.result), blocked);
+    const refused = yield* call("j5_playbook_next", {
+      runId: blocked.runId,
+      expectedStepId: blocked.currentStepId,
+      client_request_id: "advance-unassigned",
+    });
+    assert.equal((yield* decodeFailure(refused.result)).code, "required_persona_mismatch");
   }).pipe(
     Effect.scoped,
     Effect.provide(
       ServerConfig.layerTest(process.cwd(), { prefix: "j5-playbook-mcp-personas-" }).pipe(
+        Layer.provideMerge(TestLayer),
+      ),
+    ),
+  ),
+);
+
+it.effect("saves from a private turn attributed to the first Owner", () =>
+  Effect.gen(function* () {
+    const { call } = yield* fixture;
+    const saved = yield* call("j5_playbook_save", {
+      name: "private",
+      yaml: stringify(sample("Private request")),
+    });
+    assert.isFalse(saved.isFailure);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "j5-playbook-private-save-" }).pipe(
         Layer.provideMerge(TestLayer),
       ),
     ),
@@ -450,6 +541,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { call, fs, path, projectRoot, worktree } = yield* fixture;
+      yield* stampActiveTurn("owner");
       const saved = yield* call("j5_playbook_save", {
         name: "shared",
         yaml: stringify(sample("Shared playbook")),
@@ -485,10 +577,39 @@ it.effect(
     ),
 );
 
+it.effect.each(["collaborator", "scheduled", "unattributed", "agent", "revoked"] as const)(
+  "refuses a library save during a %s turn",
+  (source) =>
+    Effect.gen(function* () {
+      const { call, fs, path } = yield* makeFixture(liveThreadShell, (id) =>
+        kickoffRecords(id, undefined, source),
+      );
+      yield* stampActiveTurn(source);
+      const result = yield* call("j5_playbook_save", {
+        name: "refused",
+        yaml: stringify(sample("Refused")),
+      });
+      assert.isTrue(result.isFailure);
+      const refusal = yield* decodeFailure(result.result);
+      assert.equal(refusal.code, "owner_required");
+      assert.include(refusal.message, "Keep the full YAML draft");
+      const { stateDir } = yield* ServerConfig;
+      assert.isFalse(yield* fs.exists(path.join(stateDir, "playbooks/refused.yaml")));
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "j5-playbook-mcp-refuse-" }).pipe(
+          Layer.provideMerge(TestLayer),
+        ),
+      ),
+    ),
+);
+
 it.effect("maps stored persona policies before permitting playbook definition writes", () =>
   Effect.gen(function* () {
     const { fs, path } = yield* fixture;
     const { stateDir } = yield* ServerConfig;
+    yield* stampActiveTurn("owner");
     const plan = yield* makeFixture((threadId) => ({
       ...liveThreadShell(threadId),
       interactionMode: "plan",
@@ -562,4 +683,27 @@ it.effect("maps stored persona policies before permitting playbook definition wr
       ),
     ),
   ),
+);
+
+it.effect.each(["demo", "@playbook:demo"])(
+  "permits a scheduled MCP start when its own prompt names %s",
+  (name) =>
+    Effect.gen(function* () {
+      const { call } = yield* makeFixture(liveThreadShell, (id) =>
+        kickoffRecords(id, "Look at @playbook:demo", "scheduled"),
+      );
+      const sql = yield* SqlClient.SqlClient;
+      // The stored task's prompt is independent of the message delivered to the agent.
+      yield* sql`INSERT INTO scheduled_tasks (
+        task_id, title, prompt, enabled, schedule_json, project_id, workspace_strategy_json,
+        model_selection_json, runtime_mode, interaction_mode, created_by, creation_source,
+        created_at, updated_at, last_run_status, run_count
+      ) VALUES ('weekly', 'Weekly', 'Look at demo-weekly', 1, '{}', ${projectId}, '{}', '{}',
+        'full-access', 'default', 'agent', 'mcp', ${createdAt}, ${createdAt}, 'never', 0)`;
+      const input = { name: "demo", client_request_id: "start" };
+      const refusal = yield* call("j5_playbook_start", input);
+      assert.equal((yield* decodeFailure(refusal.result)).code, "scheduled_playbook_not_named");
+      yield* sql`UPDATE scheduled_tasks SET prompt = ${`This week, use ${name} for the review.`} WHERE task_id = 'weekly'`;
+      assert.isFalse((yield* call("j5_playbook_start", input)).isFailure);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
 );

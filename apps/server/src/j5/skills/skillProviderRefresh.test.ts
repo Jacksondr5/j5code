@@ -4,6 +4,7 @@ import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ProviderInstanceRegistryMutator from "../../provider/ProviderInstanceRegistryMutator.ts";
@@ -125,6 +126,14 @@ it.effect("records a failed discovery without hiding it from a post-update refre
       Layer.provide(ModelManifest.layerTest),
       Layer.provide(
         Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({}),
+      ),
+      // A login shell that prints nothing: a refresh reads the shell's PATH, and one that differs
+      // from this process's would rebuild instances through the mutator above.
+      Layer.provide(
+        Layer.effect(
+          HostProcess.Environment,
+          Effect.sync(() => ({ ...process.env, SHELL: "/usr/bin/true" })),
+        ),
       ),
       Layer.provide(NodeServices.layer),
     );

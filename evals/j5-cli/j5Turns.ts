@@ -29,7 +29,7 @@ import { prefixOf } from "../../apps/server/src/j5/sharing/messageStamps.ts";
 import { authorLine } from "../../apps/server/src/j5/sharing/SharedConversation.ts";
 import { firstNote } from "../../apps/server/src/j5/sharing/sharedConversationNotes.ts";
 import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
-import { PROJECT, sendResult } from "./j5Results.ts";
+import { PROJECT, participantRow, sendResult } from "./j5Results.ts";
 
 const PeerMessage = Schema.Struct({
   from: Schema.String,
@@ -248,7 +248,7 @@ const resolved = (testCase: McpToolUseCase) => {
 };
 
 /** The case with each `{{j5:<name>}}` in its prompt, earlier turns, world and mocks replaced by that turn. */
-export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseCase => {
+export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown) => {
   const spec = (raw as { readonly j5Turns?: unknown }).j5Turns;
   if (spec === undefined) return resolved(testCase);
   const turns = decodeTurns(spec);
@@ -266,34 +266,41 @@ export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseC
         : typeof value === "object" && value !== null
           ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fillAll(item)]))
           : value;
-  return resolved({
-    ...testCase,
-    prompt: fill(testCase.prompt),
-    setup: {
-      ...testCase.setup,
-      ...(testCase.setup.mocks === undefined
-        ? {}
-        : { mocks: fillAll(testCase.setup.mocks) as typeof testCase.setup.mocks }),
-      ...(testCase.setup.world === undefined
-        ? {}
-        : { world: fillAll(testCase.setup.world) as typeof testCase.setup.world }),
-      ...(testCase.setup.priorTurns === undefined
-        ? {}
-        : {
-            priorTurns: testCase.setup.priorTurns.map((turn) => ({
-              ...turn,
-              ...(turn.text === undefined ? {} : { text: fill(turn.text) }),
-              ...(turn.toolCalls === undefined
-                ? {}
-                : {
-                    toolCalls: turn.toolCalls.map((call) =>
-                      typeof call.result === "string"
-                        ? { ...call, result: fill(call.result) }
-                        : call,
-                    ),
-                  }),
-            })),
-          }),
-    },
-  });
+  return {
+    ...resolved({
+      ...testCase,
+      prompt: fill(testCase.prompt),
+      setup: {
+        ...testCase.setup,
+        ...(testCase.setup.mocks === undefined
+          ? {}
+          : { mocks: fillAll(testCase.setup.mocks) as typeof testCase.setup.mocks }),
+        ...(testCase.setup.world === undefined
+          ? {}
+          : { world: fillAll(testCase.setup.world) as typeof testCase.setup.world }),
+        ...(testCase.setup.priorTurns === undefined
+          ? {}
+          : {
+              priorTurns: testCase.setup.priorTurns.map((turn) => ({
+                ...turn,
+                ...(turn.text === undefined ? {} : { text: fill(turn.text) }),
+                ...(turn.toolCalls === undefined
+                  ? {}
+                  : {
+                      toolCalls: turn.toolCalls.map((call) =>
+                        typeof call.result === "string"
+                          ? { ...call, result: fill(call.result) }
+                          : call,
+                      ),
+                    }),
+              })),
+            }),
+      },
+    }),
+    crewParticipants: Object.values(turns)
+      .flatMap((turn) => ("crewLaunchReport" in turn ? turn.crewLaunchReport.crew.roster : []))
+      .map((member) =>
+        participantRow({ id: member.participantId, name: member.seat, threadId: member.threadId }),
+      ),
+  };
 };

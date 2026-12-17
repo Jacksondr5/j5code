@@ -3,6 +3,7 @@ import {
   CommandId,
   EnvironmentId,
   OrchestratorMcpFailure,
+  type OrchestrationV2ServerCommand,
   ProjectId,
   ProviderSessionId,
   RunId,
@@ -40,7 +41,6 @@ import {
   layer as archiveCrewLayer,
   type ArchiveCrewInput,
 } from "./ArchiveCrewService.ts";
-import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import { ExchangeId, ParticipantId, LedgerProjectId } from "./contracts.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import type { CrewArchiveWorktree } from "@t3tools/contracts/j5";
@@ -117,13 +117,13 @@ const fixture = Effect.gen(function* () {
   const crewArchivedAt = yield* Ref.make<string | null>(null);
   // Members the Captain replaced: off the roster, but their worktrees were made for this Crew.
   const replaced = yield* Ref.make<NonNullable<AgentCrewInstance["replaced"]>>([]);
-  // The order of cancels and retired stamps, so a test can see the run ends before the stamp.
+  // The retired stamps, including archive retries.
   const lifecycle = yield* Ref.make<ReadonlyArray<string>>([]);
   // What cleanup was asked about, and what it reports back.
   const cleanedSeats = yield* Ref.make<ReadonlyArray<ReadonlyArray<ThreadId>>>([]);
   const cleanupResult = yield* Ref.make<ReadonlyArray<CrewArchiveWorktree>>([]);
   const approvalStamps = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
-  // The retired stamps and playbook cancels that had already happened when cleanup was asked.
+  // The retired stamps that had already happened when cleanup was asked.
   const lifecycleAtCleanup = yield* Ref.make<ReadonlyArray<string>>([]);
   // The order of session reads, seat archives, session closes and cleanup passes.
   const sessionSteps = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -138,6 +138,7 @@ const fixture = Effect.gen(function* () {
   >({});
   const hostCalls = yield* Ref.make<ReadonlyArray<string>>([]);
   const owed = yield* Ref.make<ReadonlyArray<string>>([]);
+  const notes = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
   const step = (name: string) => Ref.update(sessionSteps, (items) => [...items, name]);
   const layer = archiveCrewLayer.pipe(
     Layer.provide(
@@ -255,10 +256,9 @@ const fixture = Effect.gen(function* () {
         Layer.mock(ServerEnvironment.ServerEnvironment)({
           getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
         }),
-        Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
-        Layer.mock(PlaybookStore)({
-          cancelForCrew: (id) =>
-            Ref.update(lifecycle, (items) => [...items, `cancelled:${id}`]).pipe(Effect.as([])),
+        Layer.mock(ThreadManagementService)({
+          getThreadShell: () => Effect.succeed(null),
+          dispatch: (command) => Ref.update(notes, (items) => [...items, command]) as never,
         }),
         Layer.mock(ServerSecretStore)({
           getOrCreateRandom: () => Effect.succeed(new Uint8Array(32).fill(7)),
@@ -300,12 +300,13 @@ const fixture = Effect.gen(function* () {
     hostAnswers,
     hostCalls,
     owed,
+    notes,
   };
 });
 
 it.effect("refuses until the captain confirms every member's facts, then retires the unit", () =>
   Effect.gen(function* () {
-    const { layer, input, archived, marked } = yield* fixture;
+    const { layer, input, archived, marked, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       const refusal = yield* service.archive(input()).pipe(Effect.flip);
@@ -360,6 +361,8 @@ it.effect("refuses until the captain confirms every member's facts, then retires
         ],
       );
       assert.deepStrictEqual(yield* Ref.get(marked), [instance.id]);
+      // The Captain made this archive itself, so it is told nothing.
+      assert.lengthOf(yield* Ref.get(notes), 0);
 
       const replay = yield* service.archive(
         input({ confirmationToken: refusal.confirmationToken }),
@@ -370,39 +373,32 @@ it.effect("refuses until the captain confirms every member's facts, then retires
   }),
 );
 
-it.effect("cancels the Crew's playbook run before the retired stamp, and again on a retry", () =>
+it.effect("archives a Crew without a playbook cancellation, including on retry", () =>
   Effect.gen(function* () {
     const { layer, input, lifecycle } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       yield* service.archive(input({ confirmationSatisfied: true }));
-      assert.deepStrictEqual(yield* Ref.get(lifecycle), [
-        `cancelled:${instance.id}`,
-        `marked:${instance.id}`,
-      ]);
-      // A crash after the stamp but before a cancel landed is repaired by the retry.
+      assert.deepStrictEqual(yield* Ref.get(lifecycle), [`marked:${instance.id}`]);
       const replay = yield* service.archive(input({ confirmationSatisfied: true }));
       assert.equal(replay.status, "already_archived");
-      assert.deepStrictEqual(yield* Ref.get(lifecycle), [
-        `cancelled:${instance.id}`,
-        `marked:${instance.id}`,
-        `cancelled:${instance.id}`,
-      ]);
+      assert.deepStrictEqual(yield* Ref.get(lifecycle), [`marked:${instance.id}`]);
     }).pipe(Effect.provide(layer));
   }),
 );
 
-it.effect("the Captain cascade's archive cancels the Crew's playbook run too", () =>
+it.effect("the Captain cascade archives the Crew independently of playbooks", () =>
   Effect.gen(function* () {
-    const { layer, input, lifecycle } = yield* fixture;
+    const { layer, input, lifecycle, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       // CrewCaptainArchiveCascade.retire archives each Crew through this door with withCaptain.
-      yield* service.archive(input({ confirmationSatisfied: true, withCaptain: true }));
-      assert.deepStrictEqual(yield* Ref.get(lifecycle), [
-        `cancelled:${instance.id}`,
-        `marked:${instance.id}`,
-      ]);
+      yield* service.archive(
+        input({ callerParticipantId: null, confirmationSatisfied: true, withCaptain: true }),
+      );
+      assert.deepStrictEqual(yield* Ref.get(lifecycle), [`marked:${instance.id}`]);
+      // The Captain is archived with its Crew, so there is no one to tell.
+      assert.lengthOf(yield* Ref.get(notes), 0);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -496,7 +492,7 @@ it.effect("treats a token as stale when a member gains new work after confirmati
 
 it.effect("retires the unit for a person whose dialog already listed every seat's facts", () =>
   Effect.gen(function* () {
-    const { layer, input, archived, marked } = yield* fixture;
+    const { layer, input, archived, marked, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       // The person's archive dialog reads the same seat facts the Captain's refusal would carry.
@@ -542,6 +538,25 @@ it.effect("retires the unit for a person whose dialog already listed every seat'
         ],
       );
       assert.deepStrictEqual(yield* Ref.get(marked), [instance.id]);
+      // The Captain didn't archive it, so it is told, once, behind any running turn.
+      const told = (yield* Ref.get(notes)).flatMap((command) =>
+        command.type === "message.dispatch"
+          ? [[command.threadId, command.text, command.dispatchMode.type, command.createdBy]]
+          : [],
+      );
+      assert.deepStrictEqual(told, [
+        [
+          instance.captainThreadId,
+          `The person archived your Crew Review Pair (${instance.id}).`,
+          "queue_after_active",
+          "system",
+        ],
+      ]);
+      const replay = yield* service.archive(
+        input({ callerParticipantId: null, projectId: null, confirmationSatisfied: true }),
+      );
+      assert.equal(replay.status, "already_archived");
+      assert.lengthOf(yield* Ref.get(notes), 1);
       // Once retired, the Captain commands no live Crew and may be archived on its own.
       assert.deepStrictEqual(
         yield* service.readCaptainFacts({ projectId, captainParticipantId: captain }),

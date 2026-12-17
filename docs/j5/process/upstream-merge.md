@@ -12,8 +12,8 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 - **One PR.** The advance and every fork adaptation it forces land together, however large. It carries no new behavior of its own: J5 work it doesn't force lands in its own PR.
 - **Advance onto the next release tag,** the first stable one after the pin even when newer ones exist, never a branch tip. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the pin log.
 - **Freeze.** Record the fork head, the previous pin and the upstream SHA, and don't move the target mid-merge.
-- **Start from earlier advances' leftovers.** Before any merge work, read the open issues in earlier advances' milestones and in "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
-- **Follow-ups go in the advance's milestone.** Create a milestone named for the upstream version, such as "Upstream advance: T3 Code v0.1.3". Everything agreed but not done in the advance PR becomes an issue in it, filed when it is agreed, so the advance can be tracked and closed from one place.
+- **Start from earlier advances' leftovers.** Before any merge work, read the open sub-issues of earlier advances' parent issues, and the older "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
+- **Follow-ups go under the advance's parent issue.** Each advance has one parent issue, labelled `theme: upstream-advance` and named for the upstream version, such as "Upstream advance: T3 Code v0.1.12". Everything agreed but not done in the advance PR becomes a sub-issue of it, filed when it is agreed, so the advance can be tracked and closed from one place. An item that waits on a later upstream release goes under that release's parent issue. Milestones are J5 releases, not advances.
 - **Merge from the previous pin.** The pin must be an ancestor of `j5/main` (`git merge-base --is-ancestor <pin> origin/j5/main`), so git's merge base with the target is the pin. If it isn't, restore that ancestry in its own change first; the advance waits for it.
 - **Land it as a merge commit** with upstream as a parent, never a squash or rebase. Either drops the link to upstream's history, and the next advance's merge base with it. Only an advance PR merges this way; every other PR is squash-merged. If `j5/main`'s ruleset doesn't allow merge commits, ask the maintainer: never squash, and never bypass the ruleset.
 
@@ -26,7 +26,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **New upstream lint rules.** Upstream's rules apply to J5 code too: lint `apps/*/src/j5` and `packages/*/src/j5` against the candidate's rules.
   - **New upstream files** that carry branding or `~/.t3` / `T3CODE_HOME` paths. The `branding` case lists only files J5 already edits.
   - **New or changed user-visible copy** that says "T3 Code" or a bare "T3" (divergence D25). Run `git grep -nE "T3 Code|\bT3\b" -- apps packages native` on the candidate, rebrand what a person or an agent reads, and leave what BRANDING.md lists as unchanged. Docs keep upstream's wording. A rebranded English string gets a new translation key, so regenerate the web, mobile and desktop catalogs (`vp run i18n:generate` in each app), then run `node scripts/j5/rekey-branded-translations.ts --ref <candidate> --fork-ref <the fork's pre-merge commit>` to carry upstream's and J5's translations to the new keys; it names any string it has no translation for.
-  - **New upstream MCP tools.** Review each one and decide whether agents get it, and check J5's access declarations against upstream's changes to `McpToolAccess` (FORK.md case 2). Check that `tool_search` still finds only what its caller is offered.
+  - **New upstream MCP tools.** Review each one and decide whether agents get it, and check J5's access declarations against upstream's changes to `McpToolAccess` (FORK.md case 2). Check that `tool_search` still finds only what its caller is offered: since v0.1.12 upstream filters what it searches by each tool's own listing condition, which J5's tools declare too, so J5 carries no filter of its own (`registration.test.ts` pins what each kind of caller finds).
   - **New upstream permissions.** If upstream adds a permission to a level, check whether anything J5 offers needs it. If something does, devices paired before the advance lack it until their next new session (People AC16), so renew them for it at that advance by ending their sessions for renewal, which key-bound devices now take silently. If nothing needs it, note that in the pin log.
   - **New upstream features that need T3 Connect,** which J5 hides (divergence D40).
   - **New ways to archive a thread**, which must run the archive preflight.
@@ -37,16 +37,20 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **Upstream code J5 doesn't use.** When J5 drops, replaces or rebrands away the only caller of upstream code, leave that code as upstream wrote it and list it in the J5 ignores in `knip.jsonc` (FORK.md case 95). Deleting it, or adding `export` to it, makes another conflict in every advance.
   - **What J5 hooks into upstream.** These merge cleanly and break silently. Each names the case that holds the seam (`vp run fork:why <case>`).
     - **Upstream adds a door, a sender or a page.** A new way to:
-      - start a thread, fork or project gets J5's level check (`090-start-doors-follow-level`);
+      - start a thread, fork or project gets J5's level check (`090-start-doors-follow-level`). That includes a door upstream moves: the sidebar's "Add project" went into its Projects picker at v0.1.12 and lost J5's check until it was put back;
+      - list or run a thread's menu actions, as Cmd+K's thread actions do through `readMenu`, takes J5's menu seam there: the items narrowed by the person's level, and `archiveGate` before an archive (`021-archive-door-preflight`, `071-share-menu-entries`);
+      - decide in the client whether a thread may be settled, snoozed or woken carries J5's level read beside upstream's permission, as `useThreadLifecycle.tsx` does since it computes its own (`069-narrowed-connection-scope`);
       - reach the Welcome page is gated on `useFirstRunSetupOffered` (`073-thread-people-client-fit`);
       - share by guest link is gated on `useCanShareWithGuest` (`092-hide-t3-connect-doors`);
       - send a `ServerConfig`, a lifecycle event, a shell item or a list of scheduled tasks goes through `GuestView`, and a new asset kind goes through `messageAssetLevel` (`069-narrowed-connection-scope`);
       - turn a pairing grant into a session goes through `j5TiedToPerson`, and a new way to issue, renew or end a session is recorded or wrapped the same way (`070-device-person-pairing`); a change to how a typed code is read changes `hashCredential` with it (`134-pairing-credential-person`);
+      - mint a pairing credential, as `PeerClientPairing.layerIssuer` does for a client of a linked machine, records whose device it is or is refused: a credential with no person pairs a device that reaches nothing (`070-device-person-pairing`);
+      - advertise a capability in `ServerEnvironment.ts` is checked against what J5 offers. Upstream's entries come after J5's spread and win, so one J5 withholds is withheld after them (`034-j5-ledger-capabilities`);
       - build the CLI's auth, make a pairing link, or tell a person to run `pair` takes `cliEnvironmentAuth`, `--person` and `--email` (`079-cli-pairing-person`);
       - add a Settings page needs nothing, because J5 shows a new page to Owners only. A renamed General, Appearance, SnapShots or Voice path is updated in `PAGES_FOR_EVERYONE` or `PAGES_FOR_WRITERS`. A mobile page drawn without `SettingsScreen` is registered through `ownerOnlySettingsRoute`. A server setting moved onto General is shown to everyone, so bring it to the maintainer (`072-settings-people-owners`);
       - write `onboardingCompletedAt` needs J5's call before it (`075-highlights-whats-new`);
       - submit a new command type needs a decision in J5's admission (`078-command-admission`);
-      - write `"agent"` with `"mcp"` for something that is not an agent speaking to a thread breaks settlement (`062-settlement-agent-messages`);
+      - write `"agent"` with `"mcp"` for something that is not an agent speaking to a thread breaks settlement: the settle rule counts such a message like a person's, so it holds a merged thread open. J5's own notices must never be written that way either;
       - ask a native question, or a rename of the Codex switches, needs J5's Crew spreads re-checked (`047-crew-seat-question-tools`).
     - **Upstream moves the code a J5 call sits beside.** The call goes with the work:
       - the timeline's entries and queue rows (`080-shared-conversation-timeline`, `104-hidden-crew-notices`, `109-platform-messages-queue`, `136-mcp-app-display`);
@@ -55,8 +59,9 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - the diff panel's thread (`127-diff-panel-thread-ref`);
       - mobile linking's filter (`135-mobile-connect-sign-in`);
       - Metro's `.t3` ignore entry (`113-metro-ignores-test-home`);
+      - the `trailing` slot of `WorkspaceAppBar.android.tsx`, which draws the Inbox bell and which `upstreamSeams.test.ts` does not cover, so look at the bar on Android (`102-mobile-inbox-bell`);
       - `fixPath` and the update's launcher (`053-agent-cli-on-path`);
-      - the folders in `unixCandidates` (`057-desktop-cli-launcher`);
+      - the folders in `userCandidates` (`057-desktop-cli-launcher`);
       - every use of `pinnedRuntimePaths`, `runtimePaths`, `repointLaunchers` and the archive's executable name (`050-release-executable-name`);
       - provider turn start and turn control: every layer that builds them still receives `CrewTurnContext` (today only the effect executor), and the `CrewTurnContext.seatSession` call stays in `ProviderTurnStartService.ts`, which no test drives (`106-crew-turn-context`).
 
@@ -69,6 +74,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - Every J5 RPC group is in `J5RpcGroup`, `J5_RPC_SCOPES` and `J5_RPC_AGGREGATES`, and every J5 stream is in `J5EnvironmentSubscriptionRpcTag` (`058-j5-rpc-layer`).
       - `chat.find` keeps its `!previewFocus` condition (`126-artifact-find`).
       - Plain http to a `127.x` host is still accepted (`118-link-over-line`).
+      - Every site that names `PeerLinks.layer` or `PeerMcpClient.layer` is given J5's link context (`serverLinkContextLayer`). A layer is built once, where it is first named, so a new site that lacks the context wins without it: links over a polling line and to a same-machine address then lose their tools half, as they did when v0.1.12 added a site for Workflows (`118-link-over-line`; D46, D49).
       - Upstream's sender note has no new case that J5's envelope skips (`130-delivery-sender-note`).
       - `featureUsage` maps no method J5's table keys (`096-feature-usage-fallback`).
     - **Homes and the service name.**
@@ -102,4 +108,4 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 ## After merge
 
 - Cut the release and migrate machines per the user guide.
-- Check that every follow-up the review agreed on is an issue in the advance's milestone.
+- Check that every follow-up the review agreed on is a sub-issue of the advance's parent issue, and close or update the parent and its sub-issues.
