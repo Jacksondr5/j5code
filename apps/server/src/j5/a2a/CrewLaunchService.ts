@@ -81,6 +81,7 @@ import {
 import {
   callCrewSeat,
   crewSeatLink,
+  crewSeatPeerServices,
   crewSeatRoutes,
   CrewSeatLaunchResult,
   CrewSeatPinResult,
@@ -92,7 +93,6 @@ import {
 import { crewSeatHostView } from "./crewSeatHostView.ts";
 import { recordPeerRoute } from "./peerCounterparty.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
-import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { j5AnalyticsRecorder } from "../analytics/recorder.ts";
@@ -501,6 +501,7 @@ export const layer = Layer.effect(
     const spawnWorkspace = yield* SpawnWorkspaceService;
     const memberModels = yield* CrewMemberModels;
     const escalations = yield* AgentPersonaEscalations;
+    const { peerClient, links, peers, environment } = yield* crewSeatPeerServices;
 
     /** One read of the Captain's repository for what these seats name; null when all are shared. */
     const inspectWorkspaces = (origin: CrewSeatOrigin, seats: ReadonlyArray<CrewLaunchSeat>) =>
@@ -521,12 +522,8 @@ export const layer = Layer.effect(
       host: CrewSeatHost,
       workspace: Extract<SpawnWorkspaceChoice, { type: "worktree" }>,
     ) {
-      const peer = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-      const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
-      const peers = yield* Effect.serviceOption(PeerRegistryService);
-      const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
       if (
-        Option.isNone(peer) ||
+        Option.isNone(peerClient) ||
         Option.isNone(links) ||
         Option.isNone(peers) ||
         Option.isNone(environment)
@@ -560,7 +557,7 @@ export const layer = Layer.effect(
         },
         success: CrewSeatPinResult,
       }).pipe(
-        Effect.provideService(PeerMcpClient.PeerMcpClient, peer.value),
+        Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
         Effect.mapError(fail),
       );
       return { ...workspace, baseCommit };
@@ -1326,8 +1323,6 @@ export const layer = Layer.effect(
         (member) => member.host !== undefined && !except.includes(member.seatName),
       );
       if (hosted.length === 0) return;
-      const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-      const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
       if (Option.isNone(peerClient) || Option.isNone(environment)) return;
       const here = yield* environment.value.getEnvironmentId;
       yield* Effect.forEach(
@@ -1595,7 +1590,6 @@ export const layer = Layer.effect(
         : (yield* getThreadRecordsIfPresent(threadManagement, old.threadId, []).pipe(
             Effect.orElseSucceed(() => null),
           ))?.thread.modelSelection.model;
-      const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
       const oldEnvironment =
         old.host?.environmentId ??
         (Option.isSome(environment) ? yield* environment.value.getEnvironmentId : undefined);
@@ -1795,10 +1789,6 @@ export const layer = Layer.effect(
           ...next,
         });
       const retry = { nextStep: "Retry j5_request_crew_member." };
-      const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-      const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
-      const peers = yield* Effect.serviceOption(PeerRegistryService);
-      const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
       if (
         Option.isNone(peerClient) ||
         Option.isNone(links) ||
@@ -1968,8 +1958,6 @@ export const layer = Layer.effect(
       const host = seat.host!;
       const label = member.runtime.host!.machine;
       const remote = member.remote!;
-      const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-      const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
       if (Option.isNone(peerClient) || Option.isNone(environment))
         return {
           seatName: seat.name,

@@ -8,7 +8,6 @@ import * as Option from "effect/Option";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
-import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import {
   AgentCrewInstanceService,
@@ -19,7 +18,12 @@ import {
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
 import type { ParticipantId, LedgerProjectId } from "./contracts.ts";
 import { type SeatStopResult, stopSeat } from "./crewSeatActs.ts";
-import { actOnSeatHost, CrewSeatStopResult as HostStopResult, seatEnded } from "./CrewSeatPeer.ts";
+import {
+  actOnSeatHost,
+  crewSeatPeerServices,
+  CrewSeatStopResult as HostStopResult,
+  seatEnded,
+} from "./CrewSeatPeer.ts";
 
 /**
  * `never_created`: the seat's row was recorded but its thread never came to exist. `stop_owed`: a
@@ -95,6 +99,7 @@ export class CrewStopService extends Context.Service<CrewStopService, CrewStopSe
  * run there, and only its machine can stop it (Jackson, 2026-12-02).
  */
 export const stopOnHost = Effect.fn("j5.a2a.crewStop.stopOnHost")(function* (
+  { peerClient, environment, links }: Effect.Success<typeof crewSeatPeerServices>,
   instance: AgentCrewInstance,
   member: CrewThread & { readonly host: CrewSeatHost },
   commandId: CommandId,
@@ -102,9 +107,6 @@ export const stopOnHost = Effect.fn("j5.a2a.crewStop.stopOnHost")(function* (
 ) {
   const crews = yield* AgentCrewInstanceService;
   const threads = yield* ThreadManagementService;
-  const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
-  const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
-  const links = Option.getOrUndefined(yield* Effect.serviceOption(PeerLinks.PeerLinks));
 
   if (member.hostFollow?.goneAt != null) return "not_followed" as const;
   const owe = crews
@@ -141,7 +143,7 @@ export const stopOnHost = Effect.fn("j5.a2a.crewStop.stopOnHost")(function* (
   );
   if (stopped._tag === "Success") return stopped.success.result;
   // An answer that ends the seat ends following here at once; any other owes the stop.
-  if (!(yield* seatEnded(member, stopped.failure, links))) return yield* owe;
+  if (!(yield* seatEnded(member, stopped.failure, Option.getOrUndefined(links)))) return yield* owe;
   yield* crews
     .markHostGone(instance.id, member, {
       goneAt: DateTime.formatIso(yield* DateTime.now),
@@ -166,6 +168,7 @@ export const layer = Layer.effect(
     const crews = yield* AgentCrewInstanceService;
     const threads = yield* ThreadManagementService;
     const archiveFacts = yield* A2AArchiveFacts;
+    const hostServices = yield* crewSeatPeerServices;
     // Under the Crew's unit lock, like archive, so a seat mid-spawn is never read as missing.
     const stop: CrewStopServiceShape["stop"] = Effect.fn("j5.a2a.crewStop.stop")(
       function* (input) {
@@ -219,6 +222,7 @@ export const layer = Layer.effect(
                       ),
                     )
                   : yield* stopOnHost(
+                      hostServices,
                       instance,
                       { ...member, host: member.host },
                       commandId,
