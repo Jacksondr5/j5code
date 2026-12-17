@@ -20,9 +20,8 @@ export function HostedPairingGuidance() {
           To connect this browser, run{" "}
           <span className="inline-block max-w-full whitespace-normal [overflow-wrap:anywhere]">
             <Var>{personCommand}</Var>
-          </span>
-          {" "}in a terminal on that computer, using the name you entered. If you use J5
-          Connect, run{" "}
+          </span>{" "}
+          in a terminal on that computer, using the name you entered. If you use J5 Connect, run{" "}
           <span className="inline-block max-w-full whitespace-normal [overflow-wrap:anywhere]">
             <Var>{emailCommand}</Var>
           </span>{" "}
@@ -31,8 +30,8 @@ export function HostedPairingGuidance() {
       </p>
       <p>
         <T>
-          Choose Add pairing link below, then Add environment. Paste the printed Pairing URL
-          into Host.
+          Choose Add pairing link below, then Add environment. Paste the printed Pairing URL into
+          Host.
         </T>
       </p>
     </div>

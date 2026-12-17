@@ -206,11 +206,7 @@ const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints
       ? ["On your other device, sign in to T3 Connect with the same account."]
       : []),
     // J5 (register D36): `j5 pair` names the Owner a device is for.
-    ...(routes.lan
-      ? [
-          withFirstOwnerPairingGuidance(hints.pair, hints.run),
-        ]
-      : []),
+    ...(routes.lan ? [withFirstOwnerPairingGuidance(hints.pair, hints.run)] : []),
     ...(routes.connect || routes.lan
       ? []
       : [
