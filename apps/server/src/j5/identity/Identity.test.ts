@@ -1289,7 +1289,11 @@ it.effect("an account J5 Connect stops accepting asks for a sign-in until its da
   const recording = Layer.succeed(
     AnalyticsService,
     AnalyticsService.of({
-      record: (event) => Effect.sync(() => void events.push(event)),
+      record: (event) =>
+        Effect.sync(() => {
+          events.push(event);
+          return true;
+        }),
       flush: Effect.void,
       recordOwners: () => Effect.void,
     }),
