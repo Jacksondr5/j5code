@@ -43,8 +43,6 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   Leave `$context` strings alone. FORK.md ("Advancing") then carries the translations.
 - `packages/client-runtime` has no branding import, so its new copy stays product-neutral where it
   can, and says J5 Code where upstream's names the product.
-- Pairing hints use `j5 pair --person "<your name>"`, or `j5 pair --email "<your account email>"`
-  with a J5 Connect account (D36). Keep placeholders quoted so they can be pasted into a shell.
 - The tool labels in `packages/shared/src/t3McpToolPresentation.ts` (such as "a J5 thread") key
   two translation tables, `packages/shared/src/t3McpToolPresentationCopy.ts` and
   `packages/client-runtime/src/work-log/t3ToolSentences.ts`. When an advance changes or rebrands

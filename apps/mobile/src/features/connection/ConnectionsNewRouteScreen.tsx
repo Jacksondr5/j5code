@@ -1,5 +1,4 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { PairingScanHint } from "../../j5/connection/PairingScanHint";
 import { T, useGT } from "gt-react-native";
 import { ListRow } from "../../components/ui/ListRow";
 import * as Dialog from "../../components/ui/Dialog";
@@ -387,7 +386,9 @@ function PairingScanCard(props: {
           )}
         </View>
         <Text className={cn("text-center text-sm", light ? "text-black/70" : "text-white/80")}>
-          <PairingScanHint />
+          {gt("Scan the code from {command} or desktop Connections settings", {
+            command: "j5 pair",
+          })}
         </Text>
       </View>
     </Pressable>
