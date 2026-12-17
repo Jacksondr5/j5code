@@ -58,6 +58,7 @@ export const CrewSeatAction = Schema.Literals([
   "watch",
   "stop",
   "facts",
+  "authors",
   "archive",
   "settle",
   "restore",
@@ -116,6 +117,7 @@ export const CrewSeatPreviewRequest = Schema.Struct({
     sandbox: Schema.optional(Schema.Literals(["readOnly", "workspaceWrite"])),
   }),
   review_author_models: Schema.Array(Schema.String),
+  review_authors_partly_unknown: Schema.optional(Schema.Boolean),
 });
 export type CrewSeatPreviewRequest = typeof CrewSeatPreviewRequest.Type;
 
@@ -444,6 +446,15 @@ export const CrewSeatStopRequest = Schema.Struct({
 export type CrewSeatStopRequest = typeof CrewSeatStopRequest.Type;
 export const CrewSeatStopResult = Schema.Struct({
   result: Schema.Literals(["interrupt_requested", "already_idle", "archived"]),
+});
+
+export const CrewSeatAuthorsRequest = Schema.Struct({
+  ...SeatAct,
+  skip_reviewer: Schema.Boolean,
+});
+export const CrewSeatAuthorsResult = Schema.Struct({
+  models: Schema.Array(Schema.String),
+  partlyUnknown: Schema.Boolean,
 });
 
 export const CrewSeatFactsRequest = Schema.Struct(SeatAct);
