@@ -139,8 +139,16 @@ const caseResults = () => {
           ? mock.$sequence.map((value: unknown) => ({ id, tool, value }))
           : [{ id, tool, value: mock }],
     ),
+    // An earlier turn's refusal, such as approval_pending, is a PlaybookError, not a success.
     ...(setup.priorTurns ?? []).flatMap((turn) =>
-      (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
+      (turn.toolCalls ?? []).flatMap(({ tool, result }) =>
+        typeof result === "object" &&
+        result !== null &&
+        "_tag" in result &&
+        result._tag === "PlaybookError"
+          ? []
+          : [{ id, tool, value: result }],
+      ),
     ),
   ]);
 };
@@ -320,6 +328,8 @@ it("pages a world's artifacts in path order as J5's list does", () => {
   assert.strictEqual(last.next_cursor, null);
   assert.strictEqual(last.entries.at(-1)?.path, "handoffs/srch-ix-cutover-v2.md");
   assert.strictEqual(list({}).total, 243);
+  for (const input of [{ limit: 201 }, { limit: 0 }, { cursor: -1 }, { cursor: 1.5 }])
+    assert.isTrue(j5Artifacts(sample, "j5_list_artifacts", input)?.isError);
 });
 
 it("fails a case past its maxFailedCalls, counting only failed calls", () => {
@@ -410,7 +420,7 @@ it("refuses a mocked Crew archive with J5's own confirmation error until the tok
 it("refuses a playbook hand-off to an agent the world doesn't list, as J5 does", async () => {
   const sample = sampleFor(
     one("j5-playbook-required-persona-blocks-self-run"),
-    "claude-sonnet-5",
+    "claude-sonnet-5-5",
     "j5",
   );
   const assign = (assignee: string) =>

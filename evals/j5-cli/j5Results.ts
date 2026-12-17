@@ -4,7 +4,12 @@
  * and numbering as upstream's defaults, so a J5 case checks a spawned agent's link the way an
  * upstream case checks a launched thread's.
  */
-import { ARTIFACT_LIST_DEFAULT_LIMIT, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  ARTIFACT_LIST_DEFAULT_LIMIT,
+  ArtifactListInput,
+  EnvironmentId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Schema from "effect/Schema";
 
@@ -86,6 +91,7 @@ export const sendResult = (input: {
 });
 
 const MODIFIED_AT = "2026-01-01T12:00:00.000Z";
+const decodeArtifactListInput = Schema.decodeUnknownResult(ArtifactListInput);
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 
 /**
@@ -100,13 +106,15 @@ export const j5Artifacts = (
   const store = sample.testCase.setup.world?.artifacts;
   if (!isRecord(store)) return undefined;
   if (name === "j5_list_artifacts") {
-    // Paged in path order as ArtifactMcpService.list pages it.
-    const prefix = typeof input.prefix === "string" ? input.prefix.replace(/^artifacts\//, "") : "";
+    // Paged in path order as ArtifactMcpService.list pages it, after the tool's own decode.
+    const decoded = decodeArtifactListInput(input);
+    if (decoded._tag === "Failure") return { value: decoded.failure.message, isError: true };
+    const prefix = decoded.success.prefix?.replace(/^artifacts\//, "") ?? "";
     const matching = Object.entries(store)
       .filter(([path]) => path.startsWith(prefix))
       .toSorted(([left], [right]) => left.localeCompare(right));
-    const cursor = typeof input.cursor === "number" ? input.cursor : 0;
-    const limit = typeof input.limit === "number" ? input.limit : ARTIFACT_LIST_DEFAULT_LIMIT;
+    const cursor = decoded.success.cursor ?? 0;
+    const limit = decoded.success.limit ?? ARTIFACT_LIST_DEFAULT_LIMIT;
     const entries = matching.slice(cursor, cursor + limit).map(([path, content]) => ({
       path,
       byteLength: byteLength(String(content)),
