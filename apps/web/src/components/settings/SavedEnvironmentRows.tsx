@@ -1,4 +1,5 @@
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { useSavedSuspension } from "../../j5/sharing/SavedSuspension";
 import { SessionPermissions } from "./SessionPermissions";
 import {
   ChevronRightIcon,
@@ -220,6 +221,7 @@ export function SavedBackendListRow({
     relayOnly,
   } = useConnectionDiagnosis(environment);
   const diagnosis = resumingServerUpdate ? null : currentDiagnosis;
+  const { fallback, notice, title } = useSavedSuspension(environment.entry, diagnosis);
   const prepared = usePreparedConnection(environmentId);
   const connectedTarget = isConnected && prepared._tag === "Some" ? prepared.value.target : null;
   const mcpUrl = environmentMcpUrl({
@@ -252,7 +254,7 @@ export function SavedBackendListRow({
       ? (connectionErrorText(environment.connection, messages) ??
         connectionStatusText(environment.connection, messages))
       : enabled
-        ? connectionStatusText(environment.connection, messages)
+        ? (title ?? connectionStatusText(environment.connection, messages))
         : gt("Switched off")
   }${
     versionMismatch
@@ -335,9 +337,9 @@ export function SavedBackendListRow({
       }
       below={
         <>
-          {diagnosis ? (
+          {fallback ? (
             <ConnectionDiagnosisSummary
-              diagnosis={diagnosis}
+              diagnosis={fallback}
               retryAt={connectionState.phase === "backoff" ? connectionState.retryAt : null}
               attempt={connectionState.attempt}
               expanded={diagnosisOpen}
@@ -353,10 +355,11 @@ export function SavedBackendListRow({
       }
       detail={
         <>
-          {diagnosis && diagnosisOpen ? (
+          {notice}
+          {fallback && diagnosisOpen ? (
             <ConnectionDiagnosisPanel
               hostLabel={environment.label}
-              diagnosis={diagnosis}
+              diagnosis={fallback}
               onRetry={() => void retryNow(environmentId)}
               onAddRoute={relayOnly ? () => onAddRoute(environment) : null}
             />
