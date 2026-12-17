@@ -1551,6 +1551,7 @@ it.effect(
         // An addition reviews the Crew's members, read from their threads.
         const member = ThreadId.make("thread:builder");
         const added = yield* launcher.resolveSeats(captain, [review], "agent", {
+          id: "crew:review",
           members: [
             {
               seatName: "builder",
@@ -3743,6 +3744,7 @@ it.effect("a reviewer added after a builder was replaced avoids both builders' m
         [{ name: "review", agentId: "reviewer", reason: "Reviews", workspace: { type: "shared" } }],
         "agent",
         {
+          id: "crew:replaced",
           members: [
             {
               seatName: "builder",
@@ -3916,6 +3918,22 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
       assert.include(overLink.message, "broader than the link from the Captain's machine allows");
       assert.isNull(yield* crews.readHostSeat(custom));
 
+      const review = {
+        ...input,
+        definition: { ...definition, independentReviewer: true },
+        seat: { ...input.seat, name: "review" },
+        threadId: ThreadId.make("thread:j5:a2a:remote-review"),
+        reviewAuthorModels: ["gpt-5.6-terra"],
+        reviewAuthorsPartlyUnknown: true,
+      };
+      const shown = yield* launcher.previewHostSeat(review);
+      yield* launcher.launchHostSeat({ ...review, previewToken: shown.token });
+      const reviewBrief = (yield* savedBriefs).find(
+        (row) => row.thread_id === review.threadId,
+      )!.first_turn_text;
+      assert.include(reviewBrief, "known authors ran on gpt-5.6-terra");
+      assert.include(reviewBrief, "not a verified independent review");
+
       // A Captain that can't write: builder's Repository write is past it, so it is recorded here
       // under the id sent, and a grant here lets that seat launch once.
       const escalations = yield* AgentPersonaEscalations;
@@ -4021,7 +4039,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       independentReviewer: true,
       modelRoute: [entry(a), entry(b)],
     };
-    const historyReviewer = {
+    const historyReviewer: AgentPersonaDefinition = {
       ...reviewer,
       id: "history-reviewer",
       modelRoute: [entry(b), entry(c)],
@@ -4060,6 +4078,10 @@ it.effect("a seat added on another machine is reserved here and made there", () 
             request: { seat: { name: string }; thread_id: string; skip_reviewer: boolean };
           };
           if (action === "authors") {
+            if (request.thread_id === "thread:unreachable")
+              return Effect.fail(
+                new OrchestratorMcpFailure({ code: "peer_unreachable", message: "offline" }),
+              );
             const builder = request.thread_id === "thread:remote-builder";
             return Effect.succeed({
               models: builder ? [a, b] : request.skip_reviewer ? [] : [b],
@@ -4299,6 +4321,18 @@ it.effect("a seat added on another machine is reserved here and made there", () 
           sentUnknown: true,
         },
       );
+      const offline = { ...instance, members: [remoteMember("unreachable", b)] };
+      const [chosen] = yield* launcher.resolveSeats(
+        captain,
+        [{ ...review, modelSelection: entry(b) }],
+        "person",
+        offline,
+      );
+      assert.equal(chosen!.modelSelection.model, b);
+      assert.isTrue(chosen!.assignment?.reviewIndependence?.partlyUnknown);
+      const count = calls.length;
+      yield* launcher.resolveSeats(captain, [{ ...review, agentId: "builder" }], "person", offline);
+      assert.lengthOf(calls, count);
       assert.deepStrictEqual(yield* launcher.pinWorkspaces(captain, [remote]), [
         { ...remote.workspace, baseCommit: "b".repeat(40) },
       ]);
