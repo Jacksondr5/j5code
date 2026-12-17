@@ -14,6 +14,7 @@ paths:
   - apps/mobile/src/features/layout/workspace/useWorkspaceCompose.ts
   - apps/mobile/src/features/projects/AddProjectScreen.test.ts
   - apps/mobile/src/features/projects/AddProjectScreen.tsx
+  - apps/mobile/src/features/pull-requests/usePullRequestThreads.ts
   - apps/mobile/src/features/threads/NewTaskDraftScreen.tsx
   - apps/mobile/src/features/threads/NewTaskRouteScreen.tsx
   - apps/mobile/src/features/threads/ThreadFeed.tsx

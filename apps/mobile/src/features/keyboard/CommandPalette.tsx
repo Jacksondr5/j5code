@@ -57,6 +57,7 @@ import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import {
   useAddsProjectSomewhere,
+  useCanAddProject,
   useStartableProjects,
   useStartsSomewhere,
 } from "../../j5/sharing/startAccess";
@@ -295,8 +296,10 @@ export function CommandPalette(props: {
     supportsTriage: (environmentId) =>
       serverConfigs.get(environmentId)?.environment.capabilities.triage === true,
   });
+  const canAddScratch = useCanAddProject(triageEnvironmentId);
   const canTriage =
     useAtomValue(serverEnvironment.prepareTriage.permissionAtom(triageEnvironmentId)) &&
+    canAddScratch &&
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);

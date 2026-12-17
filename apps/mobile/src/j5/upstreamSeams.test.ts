@@ -491,11 +491,12 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/thread-list-v2-items.tsx",
-    record: "case 90: a thread row's New thread on its branch follows the person's level",
+    record: "case 90: starting a thread or a project from a thread row follows the person's level",
     from: "../../j5/sharing/startAccess",
     reaches: [
       "useCanStartTaskIn(thread.environmentId, thread.projectId)",
       "...(thread.branch && canStartOnBranch",
+      "useCanAddProject(thread.environmentId) && canTurnThreadIntoProject(thread)",
     ],
   },
   {
@@ -505,14 +506,21 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ["useOwnersThreadMenuActions(thread.environmentId, upstreamMenuActions)"],
   },
   {
+    file: "features/pull-requests/usePullRequestThreads.ts",
+    record: "case 90: starting a thread from a pull request follows the person's project level",
+    from: "../../j5/sharing/startAccess",
+    reaches: ["useCanStartTaskIn(target.environmentId, target.input.projectId)"],
+  },
+  {
     file: "features/keyboard/CommandPalette.tsx",
-    record: "case 90: the palette's New thread and Add project follow the person's level",
+    record: "case 90: the palette's New thread, Add project and Triage follow the person's level",
     from: "../../j5/sharing/startAccess",
     reaches: [
       "const startableProjects = useStartableProjects(projects);",
       '(key !== "newTask" || startsSomewhere) && (key !== "addProject" || addsProject)',
       "activeProject && startableProjects.includes(activeProject)",
       "const openProjects = startableProjects.filter(",
+      "useCanAddProject(triageEnvironmentId)",
     ],
   },
   {
