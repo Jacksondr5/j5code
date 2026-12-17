@@ -66,7 +66,7 @@ const common = {
   dependencies,
 };
 const mutationDescription =
-  " Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained.";
+  " Use a fresh client_request_id per action. Reuse it only for exact retries. Active-run retries return current progress without moving. Completed or cancelled runs retain only start and finish retries.";
 
 export const playbookTools = [
   Tool.make("j5_playbook_save", {
