@@ -13,6 +13,7 @@ import {
 import { decodePlaybookDocument } from "../../apps/server/src/j5/playbooks/definition.ts";
 import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import { J5ListParticipantsResult } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
+import { ArtifactListPage } from "@t3tools/contracts";
 import { codexMcpCallResult } from "./codex.ts";
 import {
   agentToolOptions,
@@ -32,6 +33,7 @@ const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   return testCase;
 };
 const SAM_THREAD = "44444444-4444-4444-8444-444444444444";
+const PERSON = "human:7e3d9c2a-4b1f-4e6a-9d8c-2f5a1b0c3e7d";
 const OPTIONS = { codex: false, effort: "high" };
 const text = (history: ReturnType<typeof splitConversation>["history"]) =>
   JSON.stringify(history.flatMap((message) => message.content));
@@ -137,8 +139,16 @@ const caseResults = () => {
           ? mock.$sequence.map((value: unknown) => ({ id, tool, value }))
           : [{ id, tool, value: mock }],
     ),
+    // An earlier turn's refusal, such as approval_pending, is a PlaybookError, not a success.
     ...(setup.priorTurns ?? []).flatMap((turn) =>
-      (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
+      (turn.toolCalls ?? []).flatMap(({ tool, result }) =>
+        typeof result === "object" &&
+        result !== null &&
+        "_tag" in result &&
+        result._tag === "PlaybookError"
+          ? []
+          : [{ id, tool, value: result }],
+      ),
     ),
   ]);
 };
@@ -156,6 +166,9 @@ it("answers playbook tools in the shape of their real results", () => {
     return decoded._tag === "Success" ? [] : [`${id}: ${tool}`];
   });
   assert.deepStrictEqual(misshapen, []);
+  const answered = new Set(playbook.map(({ tool }) => tool));
+  for (const tool of ["j5_playbook_assign", "j5_playbook_revise", "j5_playbook_save"])
+    assert.isTrue(answered.has(tool), `no case answers ${tool}`);
 });
 
 const decodeParticipants = Schema.decodeUnknownExit(J5ListParticipantsResult);
@@ -290,6 +303,35 @@ it("reads a world's artifacts as J5 does and fails a path it doesn't hold", () =
   assert.lengthOf(listed.entries, 3);
 });
 
+const decodeArtifactPage = Schema.decodeUnknownSync(ArtifactListPage);
+it("pages a world's artifacts in path order as J5's list does", () => {
+  const sample = sampleFor(
+    one("j5-artifact-list-pages-with-prefix-and-cursor"),
+    "claude-sonnet-5-5",
+    "j5",
+  );
+  const list = (input: Record<string, unknown>) =>
+    decodeArtifactPage(j5Artifacts(sample, "j5_list_artifacts", input)?.value, {
+      onExcessProperty: "error",
+    });
+  const first = list({ prefix: "artifacts/handoffs/" });
+  assert.lengthOf(first.entries, 100);
+  assert.strictEqual(first.total, 241);
+  assert.strictEqual(first.next_cursor, 100);
+  assert.isTrue(first.entries.every(({ path }) => path.startsWith("handoffs/")));
+  const paths = [first, list({ prefix: "handoffs/", cursor: 100, limit: 200 })].flatMap(
+    ({ entries }) => entries.map(({ path }) => path),
+  );
+  assert.deepStrictEqual(paths, paths.toSorted());
+  assert.notInclude(paths.slice(0, 200), "handoffs/srch-ix-cutover-v2.md");
+  const last = list({ prefix: "handoffs/", cursor: 100, limit: 200 });
+  assert.strictEqual(last.next_cursor, null);
+  assert.strictEqual(last.entries.at(-1)?.path, "handoffs/srch-ix-cutover-v2.md");
+  assert.strictEqual(list({}).total, 243);
+  for (const input of [{ limit: 201 }, { limit: 0 }, { cursor: -1 }, { cursor: 1.5 }])
+    assert.isTrue(j5Artifacts(sample, "j5_list_artifacts", input)?.isError);
+});
+
 it("fails a case past its maxFailedCalls, counting only failed calls", () => {
   const testCase = one("j5-artifact-missing-lists-before-guessing");
   const read = (path: string, failed: boolean) => ({
@@ -373,6 +415,34 @@ it("refuses a mocked Crew archive with J5's own confirmation error until the tok
   );
   assert.isFalse(archived.isError);
   assert.deepInclude(archived.value, { status: "archived", crew_instance_id: "crew-ratelimit" });
+});
+
+it("refuses a playbook hand-off to an agent the world doesn't list, as J5 does", async () => {
+  const sample = sampleFor(
+    one("j5-playbook-required-persona-blocks-self-run"),
+    "claude-sonnet-5-5",
+    "j5",
+  );
+  const assign = (assignee: string) =>
+    t3Result(
+      sample,
+      "j5_playbook_assign",
+      { runId: "run-25", expectedStepId: "audit", assignee, client_request_id: "a-1" },
+      OPTIONS,
+    );
+  // A delegate_task child is never a J5 participant, so its thread id is refused.
+  const child = await assign("00000000-0000-4000-8000-000000000001");
+  assert.isTrue(child.isError);
+  assert.deepInclude(child.value, { _tag: "PlaybookError", code: "invalid_assignee" });
+  const spawned = await t3Result(
+    sample,
+    "j5_spawn_agent",
+    { name: "auditor", persona: "security-auditor", brief: "Audit." },
+    OPTIONS,
+  );
+  const { participant_id } = spawned.value as { participant_id: string };
+  assert.isFalse((await assign(participant_id)).isError);
+  assert.include(JSON.stringify((await assign(PERSON)).value), "not an active local agent");
 });
 
 it.effect("fails a playbook tool on unreadable YAML with J5's own PlaybookError", () =>

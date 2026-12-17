@@ -4,7 +4,12 @@
  * and numbering as upstream's defaults, so a J5 case checks a spawned agent's link the way an
  * upstream case checks a launched thread's.
  */
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  ARTIFACT_LIST_DEFAULT_LIMIT,
+  ArtifactListInput,
+  EnvironmentId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Schema from "effect/Schema";
 
@@ -86,6 +91,7 @@ export const sendResult = (input: {
 });
 
 const MODIFIED_AT = "2026-01-01T12:00:00.000Z";
+const decodeArtifactListInput = Schema.decodeUnknownResult(ArtifactListInput);
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 
 /**
@@ -100,12 +106,27 @@ export const j5Artifacts = (
   const store = sample.testCase.setup.world?.artifacts;
   if (!isRecord(store)) return undefined;
   if (name === "j5_list_artifacts") {
-    const entries = Object.entries(store).map(([path, content]) => ({
+    // Paged in path order as ArtifactMcpService.list pages it, after the tool's own decode.
+    const decoded = decodeArtifactListInput(input);
+    if (decoded._tag === "Failure") return { value: decoded.failure.message, isError: true };
+    const prefix = decoded.success.prefix?.replace(/^artifacts\//, "") ?? "";
+    const matching = Object.entries(store)
+      .filter(([path]) => path.startsWith(prefix))
+      .toSorted(([left], [right]) => left.localeCompare(right));
+    const cursor = decoded.success.cursor ?? 0;
+    const limit = decoded.success.limit ?? ARTIFACT_LIST_DEFAULT_LIMIT;
+    const entries = matching.slice(cursor, cursor + limit).map(([path, content]) => ({
       path,
       byteLength: byteLength(String(content)),
       modifiedAt: MODIFIED_AT,
     }));
-    return { value: { entries }, isError: false };
+    const end = cursor + entries.length;
+    const page = {
+      entries,
+      next_cursor: end < matching.length ? end : null,
+      total: matching.length,
+    };
+    return { value: page, isError: false };
   }
   if (name !== "j5_read_artifact") return undefined;
   const path = String(input.path).replace(/^artifacts\//, "");
@@ -298,6 +319,39 @@ export const participantRow = (member: { id: string; name: string; threadId: str
   display_name: member.name,
 });
 
+/** The agents and people the case's world lists, with the agents spawned during the sample. */
+const listedParticipants = (sample: Sample) => {
+  const directory = sample.testCase.setup.mocks?.j5_list_participants;
+  const listed =
+    isRecord(directory) && Array.isArray(directory.participants)
+      ? directory.participants
+      : defaultParticipants;
+  return [...listed, ...sample.additionalParticipants].filter(isRecord);
+};
+
+/**
+ * J5's refusal of a playbook hand-off to an agent the world doesn't list, as PlaybookStore's
+ * resolveHolder refuses one that isn't a local participant (a delegate_task child never is).
+ */
+export const j5PlaybookAssigneeRefusal = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  if (!name.startsWith("j5_playbook_") || typeof input.assignee !== "string") return undefined;
+  const row = listedParticipants(sample).find(
+    ({ participant_id }) => participant_id === input.assignee,
+  );
+  const message =
+    row === undefined || !isRecord(row.participant) || row.participant.kind !== "agent"
+      ? `Participant ${input.assignee} is not an active local agent in the owner's project.`
+      : row.self === true
+        ? "Omit assignee to keep the step with its owner."
+        : undefined;
+  if (message === undefined) return undefined;
+  return { value: encodePlaybookError(playbookError("invalid_assignee", message)), isError: true };
+};
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -329,16 +383,7 @@ export const j5Default = (
       };
     }
     case "j5_send_message": {
-      const directory = sample.testCase.setup.mocks?.j5_list_participants;
-      const listed =
-        isRecord(directory) && Array.isArray(directory.participants)
-          ? directory.participants
-          : defaultParticipants;
-      if (
-        ![...listed, ...sample.additionalParticipants].some(
-          (row) => isRecord(row) && row.participant_id === input.to,
-        )
-      ) {
+      if (!listedParticipants(sample).some((row) => row.participant_id === input.to)) {
         return new A2AParticipantNotFoundError({ participantId: String(input.to) });
       }
       const n = sample.nextTask++;

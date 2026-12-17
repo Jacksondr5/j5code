@@ -71,6 +71,7 @@ import {
   type participantRow,
   j5MockedArchive,
   j5MockedPlaybookError,
+  j5PlaybookAssigneeRefusal,
   j5Queue,
   j5Refusal,
 } from "./j5Results.ts";
@@ -517,6 +518,8 @@ const answer = async (
   if (refusal !== undefined) return { value: refusal, isError: true };
   const archive = j5MockedArchive(name, input, mock);
   if (archive !== undefined) return archive;
+  const assignee = j5PlaybookAssigneeRefusal(sample, name, input);
+  if (assignee !== undefined) return assignee;
   const playbookFailure = j5MockedPlaybookError(name, mock);
   if (playbookFailure !== undefined) return playbookFailure;
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
