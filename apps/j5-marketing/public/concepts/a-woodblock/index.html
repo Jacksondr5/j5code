@@ -1,0 +1,5010 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>J5 Code woodblock</title>
+    <style>
+      :root {
+        color-scheme: light;
+        padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+      }
+      body {
+        margin: 0;
+        font:
+          14px system-ui,
+          sans-serif;
+      }
+      img {
+        max-width: 100%;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@500;600;700;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Inter:wght@400;500;600&display=swap"
+    />
+    <style>
+      /* Layout: an asymmetric print. Title cartouche and open sky on the left, the app window on the
+     right as a sheet laid over the sea; below it, mounted sheets of unequal weight on indigo. */
+      :root {
+        color-scheme: dark;
+        --ai-950: #081127; /* top of the sky's bokashi */
+        --ai-900: #0f1c3f; /* the ground */
+        --ai-850: #132450;
+        --ai-800: #182d5e;
+        --ai-700: #1f3d77; /* Prussian mid indigo */
+        --ai-600: #2c5596;
+        --ai-500: #4a78b4;
+        --wash: #a9c4dc; /* pale wash blue */
+        --washi: #efe7d3; /* unbleached paper */
+        --washi-2: #ded3b8;
+        --washi-3: #c4b897;
+        --sumi: #0a1226; /* the key block's blue-black */
+        --shu: #d5452b; /* vermilion */
+        --shu-deep: #b33620;
+        --rokusho: #62b196; /* verdigris: running */
+        --odo: #e0aa45; /* ochre: waiting on you */
+        --nezumi: #94a0b5; /* grey: settled */
+        --text: var(--washi);
+        --text-muted: rgb(239 231 211 / 76%);
+        --text-dim: rgb(239 231 211 / 58%);
+        --rule: rgb(239 231 211 / 16%);
+        --rule-strong: rgb(239 231 211 / 34%);
+        --font-display:
+          "Shippori Mincho B1", "Hiragino Mincho ProN", "Iowan Old Style", Georgia, serif;
+        --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+        --gutter-l: max(20px, env(safe-area-inset-left, 0px));
+        --gutter-r: max(20px, env(safe-area-inset-right, 0px));
+        --u: 1; /* the sea's drawing scale */
+        --sea-h: 360px;
+      }
+
+      @property --fill-o {
+        syntax: "<number>";
+        inherits: true;
+        initial-value: 1;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--ai-900);
+        color: var(--text);
+        font-family: var(--font-body);
+        font-size: 17px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p,
+      ul,
+      ol,
+      dl,
+      dd,
+      figure {
+        margin: 0;
+        padding: 0;
+      }
+      ul,
+      ol {
+        list-style: none;
+      }
+      a {
+        color: inherit;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      svg {
+        display: block;
+      }
+      :focus-visible {
+        outline: 2px solid var(--washi);
+        outline-offset: 3px;
+        border-radius: 3px;
+      }
+
+      .defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+        overflow: hidden;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 1320px;
+        margin-inline: auto;
+        padding-left: max(32px, env(safe-area-inset-left, 0px));
+        padding-right: max(32px, env(safe-area-inset-right, 0px));
+      }
+      .display {
+        font-family: var(--font-display);
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.1;
+        text-wrap: balance;
+      }
+      .link {
+        text-decoration: underline;
+        text-decoration-color: var(--rule-strong);
+        text-underline-offset: 4px;
+      }
+      .link:hover {
+        text-decoration-color: currentColor;
+      }
+
+      /* Paper grain, printed once as a tile. */
+      .grain::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .94 0 0 0 0 .9 0 0 0 0 .8 0 0 0 .55 -.22'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+        opacity: 0.36;
+      }
+
+      /* ── The seal ─────────────────────────────────────────────── */
+      .seal {
+        display: inline-grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 5px 7px 6px 8px;
+        background: var(--shu);
+        color: var(--washi);
+        font-family: var(--font-display);
+        font-weight: 800;
+        font-size: 15px;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        box-shadow:
+          inset 0 0 0 1.5px var(--shu),
+          inset 0 0 0 3px rgb(239 231 211 / 70%);
+        flex-shrink: 0;
+      }
+
+      /* ── Nav ──────────────────────────────────────────────────── */
+      .nav {
+        position: relative;
+        z-index: 8;
+      }
+      .nav__in {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 72px;
+      }
+      .nav__brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 20px;
+      }
+      .nav__links {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .nav__links a {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 6px;
+        text-decoration: none;
+        color: var(--text-muted);
+      }
+      .nav__links a:hover {
+        color: var(--text);
+      }
+      .nav__links .nav__gh {
+        border: 1px solid var(--rule-strong);
+        color: var(--text);
+      }
+
+      /* ── Buttons ──────────────────────────────────────────────── */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 50px;
+        padding: 12px 24px;
+        border: 0;
+        border-radius: 5px 7px 6px 8px;
+        background: var(--shu);
+        color: var(--washi);
+        font-weight: 700;
+        font-size: 16px;
+        text-decoration: none;
+        box-shadow: 4px 5px 0 var(--sumi);
+        cursor: pointer;
+        transition:
+          transform 0.12s ease,
+          box-shadow 0.12s ease,
+          background-color 0.12s ease;
+      }
+      .btn:hover {
+        background: #e04e33;
+        transform: translate(-1px, -1px);
+        box-shadow: 5px 6px 0 var(--sumi);
+      }
+      .btn:active {
+        transform: translate(3px, 4px);
+        box-shadow: 1px 1px 0 var(--sumi);
+      }
+      .btn svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      /* ── Hero ─────────────────────────────────────────────────── */
+      .hero {
+        position: relative;
+        isolation: isolate;
+        overflow: clip;
+        background: linear-gradient(180deg, var(--ai-950) 0, #0d1a3a 150px, var(--ai-900) 100%);
+        border-bottom: 10px solid var(--washi);
+        box-shadow: 0 1.5px 0 var(--sumi);
+      }
+      .scene {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+      }
+      .sky {
+        position: absolute;
+        inset: 0 0 var(--sea-h) 0;
+        background: linear-gradient(
+          180deg,
+          var(--ai-950) 0%,
+          #0d1a3a 26%,
+          #172d5f 60%,
+          #25498a 86%,
+          #3b68a5 100%
+        );
+        border-bottom: 2px solid rgb(169 196 220 / 55%);
+      }
+      .moon {
+        position: absolute;
+        left: 40.5%;
+        bottom: calc(var(--sea-h) - 60px);
+        width: 138px;
+        height: 138px;
+        border-radius: 50%;
+        background: var(--washi);
+        box-shadow: 0 0 0 1.5px rgb(10 18 38 / 50%);
+        opacity: 0.92;
+      }
+      /* Kasumi: the flat mist bars a printer lays across a sky. */
+      .mist {
+        position: absolute;
+        height: 12px;
+        border-radius: 99px;
+        background: rgb(169 196 220 / 20%);
+      }
+      .mist::after {
+        content: "";
+        position: absolute;
+        left: 18%;
+        right: -22%;
+        top: 15px;
+        height: 9px;
+        border-radius: 99px;
+        background: inherit;
+      }
+      .mist--1 {
+        left: -3%;
+        width: 30%;
+        bottom: calc(var(--sea-h) + 74px);
+      }
+      .mist--2 {
+        left: 34%;
+        width: 24%;
+        bottom: calc(var(--sea-h) + 24px);
+        background: rgb(169 196 220 / 30%);
+      }
+      .mist--3 {
+        right: -4%;
+        width: 34%;
+        bottom: calc(var(--sea-h) + 118px);
+        background: rgb(169 196 220 / 13%);
+      }
+
+      .sea {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: calc(100% / var(--u));
+        height: calc(var(--sea-h) / var(--u));
+        transform: scale(var(--u));
+        transform-origin: 0 100%;
+      }
+      .band {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        overflow: hidden;
+      }
+      .band__strip {
+        width: calc(100% + var(--tile));
+        height: 100%;
+        animation: drift var(--dur) linear infinite;
+        animation-play-state: paused;
+        will-change: transform;
+      }
+      .band--rev .band__strip {
+        animation-direction: reverse;
+      }
+      .is-live .band__strip {
+        animation-play-state: running;
+      }
+      @keyframes drift {
+        to {
+          transform: translateX(calc(-1 * var(--tile)));
+        }
+      }
+      .band--1 {
+        top: 0;
+        --tile: 36px;
+        --dur: 26s;
+      }
+      .band--2 {
+        top: 40px;
+        --tile: 52px;
+        --dur: 22s;
+      }
+      .band--3 {
+        top: 128px;
+        --tile: 72px;
+        --dur: 17s;
+      }
+      .band--4 {
+        top: 226px;
+        --tile: 100px;
+        --dur: 15s;
+      }
+
+      .lane {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 40px;
+        height: 104px;
+      }
+      .boat {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: var(--w, 88px);
+        transform: translateX(var(--x, 0px));
+        transition:
+          transform 2.2s cubic-bezier(0.45, 0.05, 0.2, 1),
+          opacity 0.4s ease;
+        --p1: var(--washi);
+        --p2: var(--washi-2);
+        --p3: var(--washi-3);
+        --line: var(--sumi);
+        --pennant: var(--nezumi);
+        --fill-o: 1;
+      }
+      .boat svg {
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .boat__bob {
+        animation: bob var(--bob, 5.2s) ease-in-out infinite;
+        animation-play-state: paused;
+        transform-origin: 50% 90%;
+      }
+      .is-live .boat__bob {
+        animation-play-state: running;
+      }
+      @keyframes bob {
+        0%,
+        100% {
+          transform: translateY(0) rotate(-1.6deg);
+        }
+        50% {
+          transform: translateY(-4px) rotate(1.4deg);
+        }
+      }
+      .boat--captain {
+        --w: 112px;
+      }
+      .boat[data-state="absent"] {
+        opacity: 0;
+      }
+      .boat[data-state="proposed"] {
+        --fill-o: 0;
+        --pennant: transparent;
+        --line: rgb(239 231 211 / 82%);
+      }
+      .boat[data-state="running"] {
+        --pennant: var(--rokusho);
+      }
+      .boat[data-state="waiting"] {
+        --pennant: var(--odo);
+      }
+      .boat[data-state="alarm"] {
+        --pennant: var(--shu);
+      }
+      .boat[data-state="settled"] {
+        --pennant: var(--nezumi);
+      }
+      /* The colour block comes down after the key block, a hair out of register, then settles. */
+      .boat.is-printing {
+        animation: print-in 0.5s steps(3, end) both;
+      }
+      @keyframes print-in {
+        from {
+          --fill-o: 0;
+        }
+        to {
+          --fill-o: 1;
+        }
+      }
+      .boat__tag {
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 3px);
+        translate: -50% 0;
+        padding: 1px 8px;
+        border-radius: 3px;
+        background: rgb(8 17 39 / 62%);
+        color: var(--washi);
+        font-size: calc(12px / var(--u));
+        font-weight: 500;
+        line-height: 1.5;
+        white-space: nowrap;
+        transition: background-color 0.3s steps(2, end);
+      }
+      .boat__tag--two {
+        padding: 3px 9px 4px;
+        text-align: center;
+        line-height: 1.3;
+      }
+      .boat__tag--two small {
+        display: block;
+        font-size: 0.88em;
+        font-weight: 400;
+        opacity: 0.72;
+      }
+      .boat[data-state="proposed"] .boat__tag {
+        color: var(--text-muted);
+      }
+      .boat[data-state="waiting"] .boat__tag {
+        bottom: calc(100% + 30px / var(--u));
+        background: var(--odo);
+        color: var(--sumi);
+        font-weight: 700;
+        box-shadow: 2px 2px 0 var(--sumi);
+      }
+      .boat[data-state="waiting"] .boat__tag::after {
+        content: " needs you";
+      }
+      .boat[data-state="waiting"] .boat__tag::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 100%;
+        width: 2px;
+        height: calc(28px / var(--u));
+        margin-left: -1px;
+        background: var(--odo);
+      }
+
+      /* Channel markers: one per Playbook step. */
+      .marker {
+        position: absolute;
+        left: 0;
+        bottom: 6px;
+        width: 22px;
+        transform: translateX(var(--x, 0px));
+        transition: opacity 0.4s ease;
+        display: grid;
+        justify-items: center;
+      }
+      .marker[hidden] {
+        display: none;
+      }
+      .marker__tag {
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border: 1.5px solid var(--sumi);
+        border-radius: 3px;
+        background: var(--washi);
+        color: var(--sumi);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1;
+        transition: background-color 0.3s steps(2, end);
+      }
+      .marker__post {
+        width: 4px;
+        height: 56px;
+        background: var(--washi-3);
+        border-inline: 1.5px solid var(--sumi);
+      }
+      .marker[data-passed] .marker__tag {
+        background: var(--rokusho);
+      }
+
+      .arcs {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 6;
+        pointer-events: none;
+        overflow: visible;
+      }
+      .arcs path {
+        fill: none;
+        stroke: var(--washi);
+        stroke-width: 2;
+        stroke-dasharray: 2 7;
+        stroke-linecap: round;
+        transition: opacity 0.5s ease;
+      }
+      .arcs rect {
+        fill: var(--washi);
+        stroke: var(--sumi);
+        stroke-width: 1.5;
+      }
+
+      .hero__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 612px;
+        gap: 56px;
+        align-items: start;
+        padding-top: 28px;
+        padding-bottom: 172px;
+      }
+      .hero__copy {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: 46px minmax(0, 1fr);
+        gap: 26px;
+        padding-top: 14px;
+      }
+      .hero__app {
+        position: relative;
+        z-index: 2;
+        min-width: 0;
+      }
+      .cartouche {
+        align-self: start;
+        display: grid;
+        place-items: center;
+        width: 46px;
+        padding: 18px 0;
+        border-radius: 3px;
+        background: var(--shu);
+        color: var(--washi);
+        box-shadow:
+          inset 0 0 0 3px var(--shu),
+          inset 0 0 0 4.5px rgb(239 231 211 / 65%);
+        writing-mode: vertical-rl;
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: 15px;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+      }
+      .hero__title {
+        font-size: clamp(38px, 4.3vw, 62px);
+        line-height: 1.06;
+      }
+      .hero__sub {
+        margin-top: 18px;
+        max-width: 33em;
+        color: var(--text-muted);
+        font-size: clamp(16px, 1.25vw, 18px);
+        line-height: 1.65;
+      }
+      .hero__actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px 26px;
+        margin-top: 26px;
+      }
+      .hero__honest {
+        margin-top: 18px;
+        color: var(--text-dim);
+        font-size: 14px;
+      }
+
+      /* The slip above the window that says what to press next. */
+      .coach {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        margin-bottom: 12px;
+        font-size: 15px;
+        line-height: 1.35;
+      }
+      .coach__step {
+        flex-shrink: 0;
+        padding: 3px 10px;
+        border-radius: 3px;
+        background: var(--washi);
+        color: var(--sumi);
+        font-weight: 700;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .coach__text {
+        flex: 1;
+        min-width: 0;
+        color: var(--text);
+        font-weight: 500;
+      }
+      .coach__reset {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border: 1px solid var(--rule-strong);
+        border-radius: 5px;
+        background: rgb(8 17 39 / 60%);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .coach__reset:hover {
+        border-color: var(--washi);
+      }
+      .coach__reset svg {
+        width: 14px;
+        height: 14px;
+      }
+      .coach__reset[hidden] {
+        display: none;
+      }
+      .coach__reset[data-hot] {
+        border-color: var(--shu);
+        box-shadow: 0 0 0 2px var(--shu);
+      }
+
+      /* The sheet the app is mounted on. */
+      .win {
+        position: relative;
+        padding: 6px;
+        border-radius: 13px;
+        background: var(--washi);
+        box-shadow:
+          0 0 0 1.5px var(--sumi),
+          10px 12px 0 rgb(6 12 30 / 62%);
+      }
+
+      /* ── J5 Code's own look, measured from the app's tokens ───── */
+      .app {
+        --a-bg: oklch(99.2% 0 0);
+        --a-fg: oklch(21% 0.006 285.885);
+        --a-card: #fff;
+        --a-side: oklch(98.5% 0 0);
+        --a-muted-fg: oklch(55.2% 0.016 285.938);
+        --a-accent: oklch(96.7% 0.001 286.375);
+        --a-border: oklch(92% 0.004 286.32);
+        --a-input: oklch(87.1% 0.006 286.286);
+        --a-control: #fff;
+        --a-primary: oklch(0.488 0.217 264);
+        --a-message: color-mix(in srgb, oklch(92% 0.004 286.32) 55%, oklch(96.7% 0.001 286.375));
+        --a-success-fg: oklch(50.8% 0.118 165.612);
+        --a-warning-fg: oklch(55.5% 0.163 48.998);
+        --a-warning: oklch(76.9% 0.188 70.08);
+        --a-open: oklch(59.6% 0.145 163.225);
+        --a-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+        --a-font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+        --a-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        --hot: var(--shu);
+        color-scheme: light;
+        display: grid;
+        grid-template-columns: 168px minmax(0, 1fr);
+        height: 600px;
+        overflow: hidden;
+        border-radius: 8px;
+        border: 1px solid oklch(86% 0.004 286.32);
+        background: var(--a-bg);
+        color: var(--a-fg);
+        font-family: var(--a-font);
+        font-size: 14px;
+        line-height: 1.43;
+        letter-spacing: 0;
+        text-align: left;
+      }
+      .app :focus-visible {
+        outline: 2px solid var(--a-primary);
+        outline-offset: -2px;
+        border-radius: 8px;
+      }
+      .app .ico {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .app .ico-3 {
+        width: 12px;
+        height: 12px;
+      }
+      .app .ico-35 {
+        width: 14px;
+        height: 14px;
+      }
+      .app .mark {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+      }
+      .app .t-muted {
+        color: var(--a-muted-fg);
+      }
+      .app .tnum {
+        font-variant-numeric: tabular-nums;
+      }
+      .app .truncate {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .app code {
+        padding: 1px 4px;
+        border-radius: 4px;
+        background: var(--a-accent);
+        font: 0.92em var(--a-mono);
+      }
+
+      /* What the page asks you to press wears a ring until you have. The ring is the page's, not the app's. */
+      .app [data-hot] {
+        box-shadow:
+          0 0 0 2px var(--a-bg),
+          0 0 0 4px var(--hot);
+        animation: ping 1.2s ease-out 0.3s 3;
+      }
+      @keyframes ping {
+        from {
+          box-shadow:
+            0 0 0 2px var(--a-bg),
+            0 0 0 4px var(--hot),
+            0 0 0 4px color-mix(in srgb, var(--hot) 55%, transparent);
+        }
+        to {
+          box-shadow:
+            0 0 0 2px var(--a-bg),
+            0 0 0 4px var(--hot),
+            0 0 0 16px transparent;
+        }
+      }
+
+      .btn-a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 11px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: none;
+        font: 500 14px/1 var(--a-font);
+        color: var(--a-fg);
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s ease,
+          scale 0.15s ease;
+      }
+      .btn-a:active {
+        scale: 0.97;
+      }
+      .btn-a:disabled {
+        opacity: 0.64;
+        cursor: default;
+      }
+      .btn-a .ico {
+        color: var(--a-muted-fg);
+      }
+      .btn-a--outline {
+        border-color: var(--a-input);
+        background: var(--a-control);
+        box-shadow: var(--a-shadow);
+      }
+      .btn-a--outline:hover,
+      .btn-a--ghost:hover {
+        background: var(--a-accent);
+      }
+      .btn-a--primary {
+        border-color: var(--a-primary);
+        background: var(--a-primary);
+        color: #fff;
+        box-shadow: 0 1px 2px color-mix(in srgb, var(--a-primary) 24%, transparent);
+      }
+      .btn-a--primary:hover {
+        background: color-mix(in srgb, var(--a-primary) 90%, transparent);
+      }
+      .btn-a--sm {
+        height: 28px;
+        padding: 0 9px;
+        gap: 6px;
+      }
+      .btn-a--xs {
+        height: 24px;
+        padding: 0 7px;
+        gap: 4px;
+        font-size: 12px;
+      }
+      .badge-a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 16px;
+        min-width: 16px;
+        padding: 0 4px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+      }
+      .badge-a--warning {
+        background: color-mix(in srgb, var(--a-warning) 14%, transparent);
+        color: var(--a-warning-fg);
+      }
+      .badge-a--success {
+        background: color-mix(in srgb, var(--a-open) 12%, transparent);
+        color: var(--a-success-fg);
+      }
+      .badge-a--outline {
+        height: 18px;
+        padding: 0 5px;
+        border: 1px solid var(--a-input);
+        background: var(--a-control);
+        font-size: 12px;
+        color: var(--a-fg);
+      }
+      .badge-a--md {
+        height: 18px;
+        min-width: 18px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+      }
+
+      /* Sidebar */
+      .sb {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        padding: 0 8px 8px;
+        border-right: 1px solid var(--a-border);
+        background: var(--a-side);
+      }
+      .sb__brand {
+        display: flex;
+        align-items: center;
+        height: 52px;
+        padding: 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .sb__nav {
+        display: grid;
+        gap: 2px;
+      }
+      .sb__item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+        height: 32px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        font: 400 14px/1 var(--a-font);
+        color: var(--a-fg);
+        text-align: left;
+        cursor: pointer;
+      }
+      .sb__item .ico {
+        color: var(--a-muted-fg);
+      }
+      .sb__item:hover {
+        background: var(--a-accent);
+      }
+      .sb__item[aria-current="page"] {
+        background: color-mix(in srgb, var(--a-fg) 7%, transparent);
+        font-weight: 500;
+      }
+      .sb__count {
+        display: inline-grid;
+        place-items: center;
+        min-width: 16px;
+        height: 16px;
+        margin-left: auto;
+        padding: 0 4px;
+        border-radius: 99px;
+        background: var(--a-primary);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .sb__count[hidden] {
+        display: none;
+      }
+      .sb__project {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 18px;
+        padding: 0 8px 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .sb__favicon {
+        display: grid;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        background: oklch(94% 0.04 230);
+        color: oklch(45% 0.12 240);
+        font-size: 8px;
+        font-weight: 700;
+      }
+      .sb__thread {
+        font-size: 13px;
+      }
+      .sb__thread .ico {
+        color: var(--a-muted-fg);
+      }
+      .sb__dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--dot, oklch(80% 0.005 286));
+        flex-shrink: 0;
+      }
+      .sb__kids {
+        display: grid;
+        gap: 1px;
+        margin: 2px 0 0 15px;
+        padding-left: 9px;
+        border-left: 1px solid var(--a-border);
+      }
+      .sb__kids[hidden] {
+        display: none;
+      }
+      .sb__kid {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 26px;
+        padding: 0 6px;
+        font-size: 12px;
+        color: color-mix(in srgb, var(--a-fg) 78%, transparent);
+      }
+      [data-dot="running"] {
+        --dot: var(--a-open);
+      }
+      [data-dot="waiting"] {
+        --dot: var(--a-warning);
+      }
+
+      /* Main pane */
+      .pane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .pane[hidden] {
+        display: none;
+      }
+      .topbar-a {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+        height: 52px;
+        padding: 0 20px;
+        border-bottom: 1px solid var(--a-border);
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .topbar-a span {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .thread {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 14px;
+        min-height: 0;
+        padding: 18px 20px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+      .thread > :first-child {
+        margin-top: auto;
+      }
+      .thread > * {
+        animation: row-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+      }
+      @keyframes row-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      .bubble-a {
+        align-self: flex-end;
+        max-width: 84%;
+        padding: 9px 14px;
+        border-radius: 16px;
+        background: var(--a-message);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .reply-a {
+        font-size: 14px;
+        line-height: 1.625;
+      }
+      .notice-a {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 2px;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .a2a {
+        align-self: flex-end;
+        display: grid;
+        justify-items: end;
+        gap: 5px;
+        max-width: 88%;
+      }
+      .a2a__from {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .a2a__from b {
+        font-weight: 500;
+        color: var(--a-fg);
+      }
+      .a2a .bubble-a {
+        max-width: 100%;
+      }
+      .pr-chip {
+        display: flex;
+        width: fit-content;
+        align-items: center;
+        gap: 6px;
+        margin: 8px 0;
+        padding: 3px 8px 3px 6px;
+        border: 1px solid var(--a-border);
+        border-radius: 8px;
+        background: var(--a-card);
+        font-size: 13px;
+        font-weight: 500;
+        box-shadow: var(--a-shadow);
+      }
+      .pr-chip .ico {
+        color: var(--a-open);
+      }
+      .typing {
+        display: inline-flex;
+        gap: 4px;
+        padding: 6px 2px;
+      }
+      .typing i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--a-muted-fg);
+        opacity: 0.35;
+        animation: typing 1s ease-in-out infinite;
+      }
+      .typing i:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .typing i:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes typing {
+        40% {
+          opacity: 1;
+          transform: translateY(-2px);
+        }
+      }
+
+      .dock {
+        flex-shrink: 0;
+        padding: 0 12px 12px;
+      }
+      /* ComposerBanner's attached surface: its last 17px sit under the composer. */
+      .banner-a {
+        position: relative;
+        margin: 0 14px -17px;
+        padding: 5px 4px 22px;
+        border: 1px solid rgb(0 0 0 / 8%);
+        border-radius: 16px 16px 0 0;
+        background: color-mix(in srgb, var(--a-card) 80%, transparent);
+        box-shadow: var(--a-shadow);
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .banner-a[hidden] {
+        display: none;
+      }
+      .banner-a__head {
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr) auto 24px;
+        align-items: center;
+        gap: 4px;
+        width: 100%;
+        min-height: 24px;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        background: none;
+        font: inherit;
+        color: var(--a-fg);
+        text-align: left;
+        cursor: pointer;
+      }
+      .banner-a__head:hover {
+        background: color-mix(in srgb, var(--a-fg) 5%, transparent);
+      }
+      .banner-a__head > .ico {
+        justify-self: center;
+      }
+      .banner-a__head .chev {
+        transition: rotate 0.15s ease;
+      }
+      .banner-a__head[aria-expanded="false"] .chev {
+        rotate: 180deg;
+      }
+      .banner-a__count {
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .crew__content {
+        padding: 4px 12px 10px;
+      }
+      .crew__content[hidden] {
+        display: none;
+      }
+      .crew__brief {
+        margin-bottom: 10px;
+        font-size: 13px;
+        line-height: 19px;
+        color: var(--a-muted-fg);
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+      }
+      .crew__members {
+        border-block: 1px solid color-mix(in srgb, var(--a-border) 70%, transparent);
+      }
+      .crew__members li {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 8px 0;
+      }
+      .crew__members li + li {
+        border-top: 1px solid var(--a-border);
+      }
+      .crew__members .mark {
+        width: 22px;
+        height: 22px;
+        margin-top: 2px;
+      }
+      .crew__line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 8px;
+      }
+      .crew__line b {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+      }
+      .crew__reason {
+        margin-top: 1px;
+        color: var(--a-muted-fg);
+      }
+      .crew__footer {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .crew__approve {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--a-fg);
+        border-radius: 6px;
+        background: var(--a-fg);
+        font: 500 12px/1 var(--a-font);
+        color: var(--a-bg);
+        cursor: pointer;
+      }
+      .crew__approve:hover {
+        background: color-mix(in srgb, var(--a-fg) 90%, transparent);
+      }
+
+      /* PlaybookStages over the composer, with PlaybookStepStrip's segments. */
+      .pb__title {
+        font-weight: 500;
+        color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+      }
+      .pb__title span {
+        margin-left: 6px;
+        font-weight: 400;
+        color: var(--a-muted-fg);
+      }
+      .pb__strip {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 1px;
+        width: 76px;
+      }
+      .pb__strip i {
+        height: 8px;
+        border-radius: 2px;
+        background: var(--a-accent);
+        box-shadow: inset 0 0 0 1px var(--a-border);
+      }
+      .pb__strip i[data-s="earlier"] {
+        background: color-mix(in srgb, var(--a-primary) 35%, transparent);
+        box-shadow: none;
+      }
+      .pb__strip i[data-s="current"] {
+        background: var(--a-primary);
+        box-shadow: none;
+      }
+      .pb__list {
+        padding: 4px 12px 4px 32px;
+      }
+      .pb__list[hidden] {
+        display: none;
+      }
+      .pb__list li {
+        display: flex;
+        gap: 8px;
+        padding: 2px 0;
+        color: var(--a-muted-fg);
+      }
+      .pb__list li[data-s="current"] {
+        color: var(--a-fg);
+        font-weight: 500;
+      }
+      .pb__list li[data-s="earlier"]::after {
+        content: "done";
+        margin-left: auto;
+        color: var(--a-success-fg);
+      }
+      .pb__list li span {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .composer-a {
+        position: relative;
+        z-index: 1;
+        border: 1px solid rgb(0 0 0 / 8%);
+        border-radius: 16px;
+        background: var(--a-card);
+        box-shadow: var(--a-shadow);
+      }
+      .composer-a textarea {
+        display: block;
+        width: 100%;
+        min-height: 62px;
+        padding: 14px 16px 6px;
+        border: 0;
+        border-radius: 16px;
+        background: none;
+        font: 400 14px/1.6 var(--a-font);
+        color: var(--a-fg);
+        resize: none;
+      }
+      .composer-a textarea:focus-visible {
+        outline: none;
+      }
+      .composer-a:focus-within {
+        border-color: color-mix(in srgb, var(--a-primary) 45%, transparent);
+      }
+      .composer-a textarea::placeholder {
+        color: var(--a-muted-fg);
+      }
+      .composer-a__row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px 8px;
+      }
+      .composer-a__attach {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        color: var(--a-muted-fg);
+      }
+      .composer-a__model {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        margin-left: auto;
+        padding: 0 6px;
+        font-size: 13px;
+        font-weight: 500;
+        color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+        white-space: nowrap;
+      }
+      .composer-a__send {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 0;
+        border-radius: 99px;
+        background: var(--a-primary);
+        color: #fff;
+        cursor: pointer;
+        transition: scale 0.15s ease;
+      }
+      .composer-a__send:hover {
+        scale: 1.05;
+      }
+      .composer-a__send:disabled {
+        background: color-mix(in srgb, var(--a-fg) 12%, transparent);
+        color: var(--a-muted-fg);
+        cursor: default;
+        scale: 1;
+      }
+
+      /* Inbox and Fleet pages */
+      .page-a {
+        flex: 1;
+        min-height: 0;
+        padding: 8px 22px 20px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+      .page-a__head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--a-border);
+      }
+      .page-a__title {
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        line-height: 1.33;
+      }
+      .page-a__sub {
+        margin-top: 2px;
+        font-size: 14px;
+        color: var(--a-muted-fg);
+      }
+      .ask__summary {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px 2px;
+      }
+      .ask__summary .badge-a {
+        margin-top: 2px;
+      }
+      .ask__from {
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .ask__from b {
+        font-weight: 500;
+        color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+      }
+      .ask__from i {
+        font-style: normal;
+        opacity: 0.6;
+        margin: 0 5px;
+      }
+      .ask__q {
+        margin-top: 3px;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.375;
+        text-wrap: pretty;
+      }
+      .ask__body {
+        display: grid;
+        gap: 10px;
+        padding: 14px 0 6px;
+        border-top: 1px solid color-mix(in srgb, var(--a-border) 50%, transparent);
+      }
+      .ask__msg {
+        font-size: 14px;
+        line-height: 1.6;
+        color: color-mix(in srgb, var(--a-fg) 90%, transparent);
+      }
+      .ask__reply {
+        width: 100%;
+        min-height: 78px;
+        padding: 8px 11px;
+        border: 1px solid var(--a-input);
+        border-radius: 8px;
+        background: var(--a-control);
+        box-shadow: var(--a-shadow);
+        font: 400 14px/1.5 var(--a-font);
+        color: var(--a-fg);
+        resize: none;
+      }
+      .ask__reply:focus-visible {
+        outline: 2px solid var(--a-primary);
+        outline-offset: -1px;
+      }
+      .ask__actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .inbox__empty {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        padding: 44px 12px 28px;
+        text-align: center;
+      }
+      .inbox__empty[hidden],
+      .inbox__shelf[hidden],
+      .ask[hidden] {
+        display: none;
+      }
+      .inbox__empty-mark {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        margin-bottom: 8px;
+        border-radius: 12px;
+        background: var(--a-accent);
+        color: var(--a-muted-fg);
+      }
+      .inbox__empty-title {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .inbox__empty-text {
+        font-size: 13px;
+        color: var(--a-muted-fg);
+      }
+      .inbox__shelf {
+        margin-top: 4px;
+        padding-top: 12px;
+        border-top: 1px solid var(--a-border);
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .inbox__shelf-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 500;
+      }
+      .inbox__answered {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .inbox__answered .ico {
+        color: var(--a-open);
+        margin-top: 2px;
+      }
+      .inbox__answered b {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--a-fg);
+      }
+      .fl__readout {
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .fl__section {
+        margin: 18px 0 8px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--a-muted-fg);
+      }
+      .fl__table {
+        border: 1px solid var(--a-border);
+        border-radius: 8px;
+        overflow-x: auto;
+      }
+      .fl__grid {
+        min-width: 360px;
+      }
+      .fl__cols {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 54px 122px;
+        align-items: center;
+        gap: 8px;
+        padding: 0 10px;
+      }
+      .panel .fl__cols {
+        grid-template-columns: minmax(0, 1fr) 54px 122px 78px;
+      }
+      .fl__colhead {
+        height: 30px;
+        border-bottom: 1px solid var(--a-border);
+        background: var(--a-side);
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .fl__row {
+        min-height: 36px;
+        padding-left: calc(10px + var(--depth, 0) * 12px);
+        font-size: 12px;
+      }
+      .fl__rows > li + li {
+        border-top: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+      }
+      .fl__name {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .fl__name .ico {
+        color: var(--a-muted-fg);
+      }
+      .fl__name .badge-a {
+        flex: none;
+      }
+      .fl__crewhead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px 6px 22px;
+        background: color-mix(in srgb, var(--a-accent) 60%, transparent);
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .fl__crewhead b {
+        font-weight: 500;
+        color: var(--a-fg);
+      }
+      .fl__r {
+        text-align: right;
+      }
+      .fl__status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .fl__empty {
+        margin-top: 14px;
+        font-size: 13px;
+        color: var(--a-muted-fg);
+      }
+
+      /* ── Sections ─────────────────────────────────────────────── */
+      .sec {
+        position: relative;
+        padding-block: 104px;
+      }
+      .sec__head {
+        max-width: 44em;
+        margin-bottom: 52px;
+      }
+      .sec__title {
+        font-size: clamp(32px, 3.6vw, 50px);
+      }
+      .sec__intro {
+        margin-top: 18px;
+        max-width: 38em;
+        color: var(--text-muted);
+        font-size: 18px;
+      }
+      .sec__intro .stamp {
+        margin-right: 8px;
+        vertical-align: 2px;
+      }
+
+      /* A print status key: printed, key block only, sketch. */
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 30px;
+        margin-top: 26px;
+        font-size: 14px;
+        color: var(--text-muted);
+      }
+      .key li {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .key b {
+        color: var(--text);
+        font-weight: 700;
+      }
+      .stamp {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 2px 9px 2px 7px;
+        border: 1.5px solid var(--st, var(--rokusho));
+        border-radius: 99px;
+        color: var(--st, var(--rokusho));
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.5;
+        white-space: nowrap;
+      }
+      .stamp::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      .stamp--charted {
+        --st: var(--odo);
+      }
+      .stamp--charted::before {
+        background: none;
+        box-shadow: inset 0 0 0 1.5px currentColor;
+      }
+      .stamp--horizon {
+        --st: var(--nezumi);
+        border-style: dashed;
+      }
+      .stamp--horizon::before {
+        background: none;
+        box-shadow: inset 0 0 0 1.5px currentColor;
+        opacity: 0.7;
+      }
+      .on-paper .stamp {
+        --st: #2e7a63;
+      }
+
+      /* Foundation: the hull and its colophon. */
+      .found {
+        background: var(--ai-850);
+        border-block: 1px solid var(--rule);
+      }
+      .found__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: 56px 72px;
+        align-items: start;
+      }
+      .crests {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 26px 44px;
+        margin-top: 36px;
+      }
+      .crests__cap {
+        margin-bottom: 14px;
+        max-width: 16em;
+        font-size: 14px;
+        line-height: 1.4;
+        color: var(--text-muted);
+      }
+      .crests__group ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 14px;
+      }
+      .crest {
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        width: 74px;
+        font-size: 13px;
+        color: var(--text-muted);
+        text-align: center;
+        line-height: 1.25;
+      }
+      .crest__ring {
+        display: grid;
+        place-items: center;
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        background: var(--washi);
+        color: var(--sumi);
+        box-shadow:
+          inset 0 0 0 2px var(--washi),
+          inset 0 0 0 3.5px var(--sumi),
+          3px 4px 0 var(--sumi);
+      }
+      .crest__ring svg,
+      .crest__ring img {
+        width: 29px;
+        height: 29px;
+      }
+      .found__list {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0;
+        border-top: 1px solid var(--rule);
+        color: var(--text-muted);
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      .found__list li {
+        padding: 20px 22px 0 0;
+      }
+      .found__list li + li {
+        padding-left: 22px;
+        border-left: 1px solid var(--rule);
+      }
+      .found__list li::before {
+        content: "";
+        display: block;
+        width: 9px;
+        height: 9px;
+        margin: 0 0 12px 2px;
+        border-radius: 2px;
+        background: var(--rokusho);
+        rotate: 45deg;
+      }
+      .found__note {
+        margin-top: 28px;
+        color: var(--text-muted);
+        font-size: 15px;
+        max-width: 36em;
+      }
+      .found__note + .found__note {
+        margin-top: 14px;
+      }
+      .found__note b {
+        color: var(--text);
+        font-weight: 700;
+      }
+
+      .colophon {
+        position: relative;
+        padding: 30px 32px 28px;
+        border-radius: 4px;
+        background: var(--washi);
+        color: var(--sumi);
+        box-shadow:
+          0 0 0 1.5px var(--sumi),
+          10px 12px 0 rgb(6 12 30 / 62%);
+      }
+      .colophon__title {
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 24px;
+        line-height: 1.2;
+        padding-right: 96px;
+      }
+      .colophon dl {
+        margin-top: 18px;
+      }
+      .colophon__row {
+        display: grid;
+        grid-template-columns: 118px minmax(0, 1fr);
+        gap: 16px;
+        padding: 13px 0;
+        border-top: 1px solid rgb(10 18 38 / 18%);
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      .colophon dt {
+        font-weight: 700;
+      }
+      .colophon dd {
+        color: rgb(10 18 38 / 80%);
+      }
+      .colophon a {
+        color: var(--sumi);
+        text-decoration: underline;
+        text-decoration-color: rgb(10 18 38 / 40%);
+        text-underline-offset: 3px;
+      }
+      .colophon a:hover {
+        text-decoration-color: currentColor;
+      }
+      .colophon code {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.9em;
+        padding: 1px 6px;
+        border-radius: 3px;
+        background: rgb(10 18 38 / 9%);
+      }
+      .colophon__foot {
+        margin-top: 6px;
+        padding-top: 13px;
+        border-top: 1px solid rgb(10 18 38 / 18%);
+        font-size: 13px;
+        color: rgb(10 18 38 / 66%);
+      }
+      .colophon__seal {
+        position: absolute;
+        top: 22px;
+        right: 26px;
+        display: grid;
+        place-items: center;
+        width: 74px;
+        height: 74px;
+        border: 2.5px solid var(--shu);
+        border-radius: 50%;
+        color: var(--shu);
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.25;
+        text-align: center;
+        rotate: -8deg;
+        box-shadow:
+          inset 0 0 0 3px var(--washi),
+          inset 0 0 0 4.5px var(--shu);
+      }
+      .colophon__seal b {
+        display: block;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+      }
+
+      /* The triptych: three sheets, one sea. */
+      .fleet__key {
+        margin-bottom: 44px;
+      }
+      .triptych {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .sheet__print {
+        position: relative;
+        height: 430px;
+        border: 9px solid var(--washi);
+        border-radius: 3px;
+        overflow: hidden;
+        background: linear-gradient(
+          180deg,
+          var(--ai-950) 0%,
+          #10204a 30%,
+          #1c3870 62%,
+          #2b5290 100%
+        );
+        box-shadow:
+          0 0 0 1.5px var(--sumi),
+          8px 10px 0 rgb(6 12 30 / 55%);
+        --sea-h: 250px;
+      }
+      .sheet__print .sea {
+        height: 250px;
+        width: 100%;
+        transform: none;
+      }
+      .sheet__print .horizon {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 250px;
+        border-top: 2px solid rgb(169 196 220 / 50%);
+      }
+      .sheet__label {
+        position: absolute;
+        z-index: 3;
+        top: 14px;
+        left: 14px;
+        max-width: calc(100% - 28px);
+        padding: 7px 14px 8px;
+        border-radius: 2px;
+        background: var(--washi);
+        color: var(--sumi);
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 19px;
+        line-height: 1.25;
+        box-shadow:
+          inset 0 0 0 2px var(--washi),
+          inset 0 0 0 3px var(--sumi),
+          3px 3px 0 var(--sumi);
+      }
+      .sheet__moon {
+        position: absolute;
+        right: 16%;
+        bottom: 286px;
+        width: 78px;
+        height: 78px;
+        border-radius: 50%;
+        background: var(--washi);
+        opacity: 0.9;
+      }
+      .sheet__print .mist {
+        background: rgb(169 196 220 / 22%);
+      }
+      .sheet__print .boat {
+        transition: none;
+      }
+      .sheet__body {
+        padding: 20px 6px 0 2px;
+      }
+      .sheet__body p,
+      .panel__copy p {
+        color: var(--text-muted);
+        font-size: 16px;
+      }
+      .sheet__print .arcs {
+        z-index: 2;
+      }
+      .arcs--loop path {
+        stroke-dasharray: 2 8;
+        animation: march 1.4s linear infinite;
+        animation-play-state: paused;
+      }
+      .is-live .arcs--loop path {
+        animation-play-state: running;
+      }
+      @keyframes march {
+        to {
+          stroke-dashoffset: -20;
+        }
+      }
+
+      .panels {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 64px;
+      }
+      .panel {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 22px;
+        align-content: start;
+        padding: 26px;
+        border: 1.5px solid var(--rule-strong);
+        border-radius: 4px;
+        background: var(--ai-850);
+      }
+      .panel--7 {
+        grid-column: span 7;
+      }
+      .panel--5 {
+        grid-column: span 5;
+      }
+      .panel__head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 16px;
+      }
+      .panel h3,
+      .sheet__body h3 {
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 25px;
+        line-height: 1.2;
+      }
+      .sheet__body h3 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 14px;
+        margin-bottom: 10px;
+      }
+      .panel__copy {
+        display: grid;
+        gap: 10px;
+        max-width: 34em;
+      }
+      .panel__print {
+        position: relative;
+        height: 210px;
+        border: 7px solid var(--washi);
+        border-radius: 3px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #0c1836 0%, #1c3870 70%, #2b5290 100%);
+        box-shadow: 0 0 0 1.5px var(--sumi);
+        --sea-h: 120px;
+      }
+      .panel__print .sea {
+        height: 250px;
+        width: 100%;
+        transform: none;
+        bottom: -130px;
+      }
+      .panel__print .boat {
+        transition: none;
+      }
+      .sheet__print,
+      .panel__print,
+      .horizon__print,
+      .cta__scene {
+        --u: 1;
+      }
+      .shore {
+        position: absolute;
+        bottom: 96px;
+        width: 24%;
+        height: 86px;
+        background: #3d527c;
+      }
+      .shore::after {
+        content: "";
+        position: absolute;
+        inset: 22px 0 0;
+        background: #2a3c63;
+        clip-path: polygon(0 10%, 40% 0, 70% 34%, 100% 100%, 0 100%);
+      }
+      .shore--r::after {
+        clip-path: polygon(100% 10%, 60% 0, 30% 34%, 0 100%, 100% 100%);
+      }
+      .shore--l {
+        left: 0;
+        clip-path: polygon(0 0, 46% 8%, 62% 30%, 86% 46%, 100% 100%, 0 100%);
+      }
+      .shore--r {
+        right: 0;
+        clip-path: polygon(100% 6%, 60% 12%, 40% 36%, 16% 52%, 0 100%, 100% 100%);
+      }
+      .shore__tag {
+        position: absolute;
+        top: 14px;
+        z-index: 3;
+        padding: 3px 10px;
+        border-radius: 2px;
+        background: var(--washi);
+        color: var(--sumi);
+        font-size: 13px;
+        font-weight: 700;
+        box-shadow: 2px 2px 0 var(--sumi);
+      }
+      .shore__tag--l {
+        left: 12px;
+      }
+      .shore__tag--r {
+        right: 12px;
+      }
+      .panel .win {
+        box-shadow:
+          0 0 0 1.5px var(--sumi),
+          6px 8px 0 rgb(6 12 30 / 55%);
+      }
+      .panel .app {
+        display: block;
+        height: auto;
+      }
+      .panel .page-a {
+        padding: 4px 16px 14px;
+        overflow: visible;
+      }
+      .fleet__docs {
+        margin-top: 34px;
+        color: var(--text-muted);
+        font-size: 15px;
+      }
+
+      /* Horizon */
+      .horizon {
+        overflow: hidden;
+      }
+      .horizon__print {
+        position: relative;
+        height: 300px;
+        margin-bottom: 44px;
+        border: 9px solid var(--washi);
+        border-radius: 3px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #0c1836 0%, #1d3a72 52%, #5a7fae 84%, #e9b89a 100%);
+        box-shadow:
+          0 0 0 1.5px var(--sumi),
+          8px 10px 0 rgb(6 12 30 / 55%);
+      }
+      .horizon__print .sea {
+        height: 250px;
+        width: 100%;
+        transform: none;
+        bottom: -112px;
+      }
+      .horizon__sun {
+        position: absolute;
+        left: 69.5%;
+        bottom: 44px;
+        width: 190px;
+        height: 190px;
+        margin-left: -95px;
+        border-radius: 50%;
+        background: var(--shu);
+        box-shadow: 0 0 0 1.5px rgb(10 18 38 / 40%);
+      }
+      .horizon__print .boat {
+        transition: none;
+      }
+      .horizon__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.8fr);
+        gap: 0;
+      }
+      .horizon__item {
+        padding: 4px 32px 4px 0;
+      }
+      .horizon__item + .horizon__item {
+        padding-left: 32px;
+        border-left: 1px solid var(--rule);
+      }
+      .horizon__item h3 {
+        margin: 14px 0 10px;
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 25px;
+        line-height: 1.2;
+      }
+      .horizon__item p {
+        color: var(--text-muted);
+        font-size: 16px;
+      }
+      .horizon__item ul {
+        display: grid;
+        gap: 8px;
+        margin-top: 16px;
+        color: var(--text-muted);
+        font-size: 15px;
+      }
+      .horizon__item li {
+        display: grid;
+        grid-template-columns: 14px minmax(0, 1fr);
+        gap: 8px;
+      }
+      .horizon__item li::before {
+        content: "";
+        width: 8px;
+        height: 1.5px;
+        margin-top: 0.8em;
+        background: var(--odo);
+      }
+
+      /* Q&A */
+      .qa {
+        background: var(--ai-850);
+        border-block: 1px solid var(--rule);
+      }
+      .qa__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.6fr);
+        gap: 72px;
+        align-items: start;
+      }
+      .qa__list {
+        display: grid;
+      }
+      .qa__item {
+        padding: 26px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .qa__item:first-child {
+        padding-top: 0;
+        border-top: 0;
+      }
+      .qa__item dt {
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 23px;
+        line-height: 1.25;
+      }
+      .qa__item dd {
+        margin-top: 10px;
+        max-width: 40em;
+        color: var(--text-muted);
+        font-size: 16px;
+      }
+
+      /* Closing */
+      .cta {
+        overflow: hidden;
+        padding-bottom: 0;
+        text-align: center;
+      }
+      .cta__in {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+      }
+      .cta__actions > * {
+        min-width: 0;
+      }
+      .cta__title {
+        font-size: clamp(44px, 6vw, 84px);
+      }
+      .cta__sub {
+        margin-top: 18px;
+        max-width: 32em;
+        color: var(--text-muted);
+        font-size: 18px;
+      }
+      .cta__actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: stretch;
+        gap: 16px;
+        margin-top: 34px;
+      }
+      .cmd {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+        padding: 4px 4px 4px 16px;
+        border: 1.5px solid var(--rule-strong);
+        border-radius: 5px 7px 6px 8px;
+        background: rgb(8 17 39 / 60%);
+      }
+      .cmd code {
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: 14px;
+        color: var(--text);
+        scrollbar-width: none;
+      }
+      .cmd button {
+        flex-shrink: 0;
+        min-height: 40px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 4px;
+        background: rgb(239 231 211 / 12%);
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .cmd button:hover {
+        background: rgb(239 231 211 / 20%);
+      }
+      .cta__note {
+        margin-top: 22px;
+        max-width: 44em;
+        color: var(--text-dim);
+        font-size: 14px;
+      }
+      .cta__scene {
+        position: relative;
+        height: 300px;
+        margin-top: 30px;
+      }
+      .cta__scene .sea {
+        height: 250px;
+        width: 100%;
+        transform: none;
+        bottom: -60px;
+      }
+      .cta__scene .boat {
+        transition: none;
+        left: 50%;
+        --w: 190px;
+        margin-left: -95px;
+        bottom: -14px;
+      }
+      .cta__scene .lane {
+        top: -40px;
+        height: 164px;
+      }
+
+      .footer {
+        position: relative;
+        z-index: 3;
+        background: #0d1838;
+        border-top: 1px solid var(--rule);
+        font-size: 14px;
+        color: var(--text-dim);
+      }
+      .footer__in {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px 32px;
+        padding-block: 26px;
+      }
+      .footer__brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .footer__brand .seal {
+        width: 26px;
+        height: 26px;
+        font-size: 12px;
+      }
+      .footer__links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 22px;
+      }
+      .footer a {
+        color: var(--text-muted);
+        text-decoration: none;
+      }
+      .footer a:hover {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      /* ── The page prints in passes, once ──────────────────────── */
+      @media (prefers-reduced-motion: no-preference) {
+        .pass-1 {
+          animation: pass 0.3s steps(2, end) both;
+        }
+        .pass-2 {
+          animation: pass-block 0.42s steps(3, end) 0.28s both;
+        }
+        .pass-3 {
+          animation: pass-seal 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) 0.74s both;
+        }
+      }
+      @keyframes pass {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes pass-block {
+        from {
+          opacity: 0;
+          translate: 3px -3px;
+        }
+      }
+      @keyframes pass-seal {
+        from {
+          opacity: 0;
+          scale: 1.25;
+          rotate: -6deg;
+        }
+      }
+
+      /* ── Smaller sheets ───────────────────────────────────────── */
+      @media (max-width: 1239px) {
+        :root {
+          --u: 0.8;
+        }
+        .hero__grid {
+          grid-template-columns: minmax(0, 1fr) 560px;
+          gap: 40px;
+        }
+        .app {
+          grid-template-columns: 152px minmax(0, 1fr);
+        }
+        .found__grid,
+        .qa__grid {
+          gap: 48px;
+        }
+      }
+      @media (max-width: 1060px) {
+        :root {
+          --u: 0.8;
+          --sea-h: 186px;
+        }
+        .wrap {
+          padding-left: var(--gutter-l);
+          padding-right: var(--gutter-r);
+        }
+        .hero {
+          overflow: visible;
+        }
+        .hero__grid {
+          display: block;
+          padding-top: 12px;
+          padding-bottom: 0;
+        }
+        .hero__copy {
+          padding-top: 12px;
+          padding-bottom: 28px;
+        }
+        .scene {
+          position: sticky;
+          inset: auto;
+          top: env(safe-area-inset-top, 0px);
+          margin-left: calc(-1 * var(--gutter-l));
+          margin-right: calc(-1 * var(--gutter-r));
+          height: calc(var(--sea-h) + 54px);
+          z-index: 5;
+          background: #172d5f;
+          border-block: 1.5px solid var(--sumi);
+        }
+        .sky {
+          background: linear-gradient(180deg, #10204a 0%, #25498a 70%, #3b68a5 100%);
+        }
+        .moon {
+          left: auto;
+          right: 9%;
+          width: 90px;
+          height: 90px;
+          bottom: calc(var(--sea-h) - 44px);
+        }
+        .mist--1,
+        .mist--3 {
+          display: none;
+        }
+        .mist--2 {
+          left: 8%;
+          width: 40%;
+          bottom: calc(var(--sea-h) + 14px);
+        }
+        .hero__app {
+          max-width: 660px;
+          margin-inline: auto;
+          padding: 18px 0 56px;
+        }
+        .found__grid,
+        .qa__grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .found__list {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .found__list li,
+        .found__list li + li {
+          padding: 16px 16px 4px 0;
+          border-left: 0;
+        }
+        .panel--7,
+        .panel--5 {
+          grid-column: 1 / -1;
+        }
+        .triptych {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 28px;
+        }
+        .sheet {
+          display: grid;
+          grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+          gap: 30px;
+          align-items: center;
+        }
+        .sheet:nth-child(even) .sheet__print {
+          order: 2;
+        }
+        .sheet__print {
+          height: 360px;
+        }
+        .sheet__moon {
+          bottom: 262px;
+          width: 64px;
+          height: 64px;
+        }
+        .sheet__body {
+          padding: 0;
+        }
+        .horizon__grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 34px;
+        }
+        .horizon__item,
+        .horizon__item + .horizon__item {
+          padding: 0;
+          border: 0;
+        }
+        .sec {
+          padding-block: 76px;
+        }
+      }
+      @media (max-width: 640px) {
+        :root {
+          --u: 0.62;
+          --sea-h: 150px;
+        }
+        body {
+          font-size: 16px;
+        }
+        .nav__in {
+          height: 60px;
+        }
+        .nav__links a:not(.nav__gh) {
+          padding-inline: 8px;
+        }
+        .hero__copy {
+          grid-template-columns: 38px minmax(0, 1fr);
+          gap: 16px;
+        }
+        .cartouche {
+          width: 38px;
+          font-size: 13px;
+          padding: 14px 0;
+        }
+        .scene {
+          height: calc(var(--sea-h) + 34px);
+        }
+        .moon {
+          width: 60px;
+          height: 60px;
+          bottom: calc(var(--sea-h) - 30px);
+        }
+        .hero__app {
+          padding-top: 14px;
+        }
+        .coach {
+          align-items: flex-start;
+          font-size: 14px;
+        }
+        .win {
+          padding: 4px;
+          border-radius: 11px;
+          box-shadow:
+            0 0 0 1.5px var(--sumi),
+            5px 6px 0 rgb(6 12 30 / 62%);
+        }
+        .app {
+          display: flex;
+          flex-direction: column;
+          height: 540px;
+        }
+        .sb {
+          flex-direction: row;
+          align-items: center;
+          gap: 4px;
+          padding: 6px;
+          border-right: 0;
+          border-bottom: 1px solid var(--a-border);
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        .sb__brand,
+        .sb__project,
+        .sb__kids {
+          display: none;
+        }
+        .sb__nav {
+          display: flex;
+          gap: 4px;
+          order: 2;
+        }
+        .sb__item {
+          width: auto;
+          flex-shrink: 0;
+        }
+        .sb__thread {
+          order: 1;
+        }
+        .sb__count {
+          margin-left: 2px;
+        }
+        .topbar-a {
+          height: 42px;
+          padding: 0 14px;
+        }
+        .thread {
+          padding: 14px;
+        }
+        .banner-a {
+          margin-inline: 8px;
+        }
+        .page-a {
+          padding: 6px 14px 16px;
+        }
+        .page-a__title {
+          font-size: 20px;
+        }
+        .colophon {
+          padding: 24px 20px 22px;
+        }
+        .colophon__row {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 2px;
+        }
+        .colophon__seal {
+          width: 62px;
+          height: 62px;
+          top: 16px;
+          right: 14px;
+          font-size: 10px;
+        }
+        .colophon__seal b {
+          font-size: 11px;
+        }
+        .colophon__title {
+          padding-right: 70px;
+          font-size: 21px;
+        }
+        .crests {
+          gap: 24px;
+        }
+        .crest {
+          width: 68px;
+        }
+        .found__list {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .found__list li,
+        .found__list li + li {
+          display: grid;
+          grid-template-columns: 22px minmax(0, 1fr);
+          padding: 12px 0;
+          border-left: 0;
+        }
+        .found__list li + li {
+          border-top: 1px solid var(--rule);
+        }
+        .found__list li::before {
+          margin: 6px 0 0 2px;
+        }
+        .triptych {
+          gap: 40px;
+        }
+        .sheet {
+          display: block;
+        }
+        .sheet__print {
+          height: 380px;
+        }
+        .sheet__body {
+          padding: 20px 6px 0 2px;
+        }
+        .panel {
+          padding: 20px 16px;
+        }
+        .panel__print {
+          height: 190px;
+        }
+        .shore {
+          width: 30%;
+        }
+        .horizon__print {
+          height: 220px;
+        }
+        .horizon__sun {
+          width: 130px;
+          height: 130px;
+          margin-left: -65px;
+          bottom: 74px;
+        }
+        .horizon__print .boat {
+          --w: 70px !important;
+          margin-left: 8px;
+        }
+        .fl__grid {
+          min-width: 0;
+        }
+        .fl__cols,
+        .panel .fl__cols {
+          grid-template-columns: minmax(0, 1fr) 58px;
+        }
+        .fl__cols > :nth-child(n + 3) {
+          display: none;
+        }
+        .cta__actions {
+          flex-direction: column;
+          align-items: stretch;
+          width: 100%;
+        }
+        .cmd {
+          justify-content: space-between;
+        }
+        .cta__scene {
+          height: 240px;
+        }
+        .cta__scene .boat {
+          --w: 150px;
+          margin-left: -75px;
+        }
+        .sec {
+          padding-block: 60px;
+        }
+        .sec__head {
+          margin-bottom: 36px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+
+    <!-- Print blocks: the wave-scale tile at four depths, and the boats. -->
+    <svg class="defs" aria-hidden="true" focusable="false">
+      <defs>
+        <g id="sg-scale" stroke-width="1.7">
+          <circle r="40" style="fill: var(--a); stroke: var(--l)" />
+          <circle r="30" style="fill: var(--b); stroke: var(--l)" />
+          <circle r="20" style="fill: var(--a); stroke: var(--l)" />
+          <circle r="10" style="fill: var(--b); stroke: var(--l)" />
+        </g>
+        <g id="sg-tile">
+          <use href="#sg-scale" x="0" y="-40" />
+          <use href="#sg-scale" x="80" y="-40" />
+          <use href="#sg-scale" x="40" y="-20" />
+          <use href="#sg-scale" x="0" y="0" />
+          <use href="#sg-scale" x="80" y="0" />
+          <use href="#sg-scale" x="40" y="20" />
+          <use href="#sg-scale" x="0" y="40" />
+          <use href="#sg-scale" x="80" y="40" />
+          <use href="#sg-scale" x="40" y="60" />
+        </g>
+        <g id="sg-crest">
+          <use href="#sg-scale" x="0" y="40" />
+          <use href="#sg-scale" x="80" y="40" />
+          <use href="#sg-scale" x="40" y="60" />
+        </g>
+        <pattern
+          id="sea-1"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(.45)"
+          style="--a: #3b68a5; --b: #345f9b; --l: #9dbbda"
+        >
+          <use href="#sg-tile" />
+        </pattern>
+        <pattern
+          id="crest-1"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(.45)"
+          style="--a: #3b68a5; --b: #345f9b; --l: #9dbbda"
+        >
+          <use href="#sg-crest" />
+        </pattern>
+        <pattern
+          id="sea-2"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(.65)"
+          style="--a: #2b5290; --b: #254a85; --l: #8fb0d4"
+        >
+          <use href="#sg-tile" />
+        </pattern>
+        <pattern
+          id="crest-2"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(.65)"
+          style="--a: #2b5290; --b: #254a85; --l: #8fb0d4"
+        >
+          <use href="#sg-crest" />
+        </pattern>
+        <pattern
+          id="sea-3"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(.9)"
+          style="--a: #1f3f7a; --b: #1a376d; --l: #7ea2cb"
+        >
+          <use href="#sg-tile" />
+        </pattern>
+        <pattern
+          id="crest-3"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(.9)"
+          style="--a: #1f3f7a; --b: #1a376d; --l: #7ea2cb"
+        >
+          <use href="#sg-crest" />
+        </pattern>
+        <pattern
+          id="sea-4"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(1.25)"
+          style="--a: #162f60; --b: #122853; --l: #6088b8"
+        >
+          <use href="#sg-tile" />
+        </pattern>
+        <pattern
+          id="crest-4"
+          width="80"
+          height="40"
+          patternUnits="userSpaceOnUse"
+          patternTransform="scale(1.25)"
+          style="--a: #162f60; --b: #122853; --l: #6088b8"
+        >
+          <use href="#sg-crest" />
+        </pattern>
+
+        <!-- An origami boat: flat facets printed a hair out of register with the key block. -->
+        <symbol id="boat" viewBox="0 -8 120 100" overflow="visible">
+          <g transform="translate(1.4 1.1)" style="opacity: var(--fill-o, 1)">
+            <polygon points="60,14 40,52 60,52" style="fill: var(--p2)" />
+            <polygon points="60,14 60,52 80,52" style="fill: var(--p1)" />
+            <polygon points="3,43 40,52 30,88" style="fill: var(--p3)" />
+            <polygon points="40,52 80,52 90,88 30,88" style="fill: var(--p1)" />
+            <polygon points="80,52 117,43 90,88" style="fill: var(--p2)" />
+            <polygon points="60,-4 78,1.5 60,7" style="fill: var(--pennant)" />
+          </g>
+          <g
+            fill="none"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            style="stroke: var(--line); stroke-dasharray: var(--dash, none)"
+          >
+            <polygon points="60,14 40,52 80,52" />
+            <path d="M60 14V52" />
+            <polygon points="3,43 40,52 80,52 117,43 90,88 30,88" />
+            <path d="M40 52 30 88M80 52 90 88" />
+            <path d="M60 14V-5" />
+          </g>
+        </symbol>
+        <symbol id="boat-captain" viewBox="0 -12 120 104" overflow="visible">
+          <g transform="translate(1.4 1.1)" style="opacity: var(--fill-o, 1)">
+            <polygon points="60,10 38,52 60,52" style="fill: var(--p2)" />
+            <polygon points="60,10 60,52 82,52" style="fill: var(--p1)" />
+            <polygon points="1,42 38,52 28,90" style="fill: var(--p3)" />
+            <polygon points="38,52 82,52 92,90 28,90" style="fill: var(--p1)" />
+            <polygon points="82,52 119,42 92,90" style="fill: var(--p2)" />
+            <polygon points="38,52 82,52 84.6,62 35.4,62" fill="#d5452b" />
+            <polygon points="1,42 38,52 35.4,62 4,50" fill="#b33620" />
+            <polygon points="82,52 119,42 116,50 84.6,62" fill="#c33d25" />
+            <polygon points="60,-9 82,-4.5 74,0 82,4.5 60,9" fill="#d5452b" />
+          </g>
+          <g
+            fill="none"
+            stroke-width="2.2"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+            style="stroke: var(--line); stroke-dasharray: var(--dash, none)"
+          >
+            <polygon points="60,10 38,52 82,52" />
+            <path d="M60 10V52" />
+            <polygon points="1,42 38,52 82,52 119,42 92,90 28,90" />
+            <path d="M38 52 28 90M82 52 92 90" />
+            <path d="M4 50 35.4 62H84.6L116 50" />
+            <path d="M60 10V-10" />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+
+    <svg class="defs" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="i-inbox" viewBox="0 0 24 24">
+          <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+          <path
+            d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+          />
+        </symbol>
+        <symbol id="i-fleet" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="4.5" stroke-dasharray="2 2.5" />
+          <path d="M12 12l6-6" />
+        </symbol>
+        <symbol id="i-users" viewBox="0 0 24 24">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <circle cx="9" cy="7" r="4" />
+        </symbol>
+        <symbol id="i-anchor" viewBox="0 0 24 24">
+          <path d="M12 6v16" />
+          <path d="m19 13 2-1a9 9 0 0 1-18 0l2 1" />
+          <path d="M9 11h6" />
+          <circle cx="12" cy="4" r="2" />
+        </symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24">
+          <path d="m5 12 7-7 7 7" />
+          <path d="M12 19V5" />
+        </symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24">
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </symbol>
+        <symbol id="i-paperclip" viewBox="0 0 24 24">
+          <path
+            d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
+          />
+        </symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="i-circle-check" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <path d="m9 12 2 2 4-4" />
+        </symbol>
+        <symbol id="i-pr" viewBox="0 0 24 24">
+          <circle cx="5" cy="6" r="3" />
+          <path d="M5 9v12" />
+          <circle cx="19" cy="18" r="3" />
+          <path d="m15 9-3-3 3-3" />
+          <path d="M12 6h5a2 2 0 0 1 2 2v7" />
+        </symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+          <path d="M8 16H3v5" />
+        </symbol>
+        <symbol id="i-bot" viewBox="0 0 24 24">
+          <path d="M12 8V4H8" />
+          <rect width="16" height="12" x="4" y="8" rx="2" />
+          <path d="M2 14h2" />
+          <path d="M20 14h2" />
+          <path d="M15 13v2" />
+          <path d="M9 13v2" />
+        </symbol>
+        <symbol id="i-undo" viewBox="0 0 24 24">
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+        </symbol>
+        <symbol id="i-route" viewBox="0 0 24 24">
+          <circle cx="6" cy="19" r="3" />
+          <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+          <circle cx="18" cy="5" r="3" />
+        </symbol>
+        <symbol id="m-claude" viewBox="0 0 256 257">
+          <path
+            fill="#d97757"
+            d="m50.228 170.321 50.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0 125.796l.583-3.759 5.12-3.434 7.324.648 16.202 1.101 24.304 1.685 17.629 1.037 26.118 2.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758 7-7.713 9.397.649 2.398.648 9.527 7.323 20.35 15.75L94.817 91.9l3.889 3.24 1.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42 0 82.05 1.426l4.472 3.888 6.61 15.101 10.694 23.786 16.591 32.34 4.861 9.592 2.592 8.879.973 2.722h1.685v-1.556l1.36-18.211 2.528-22.36 2.463-28.776.843-8.1 4.018-9.722 7.971-5.25 6.222 2.981 5.12 7.324-.713 4.73-3.046 19.768-5.962 30.98-3.889 20.739h2.268l2.593-2.593 10.499-13.934 17.628-22.036 7.778-8.749 9.073-9.657 5.833-4.601h11.018l8.1 12.055-3.628 12.443-11.342 14.388-9.398 12.184-13.48 18.147-8.426 14.518.778 1.166 2.01-.194 30.46-6.481 16.462-2.982 19.637-3.37 8.88 4.148.971 4.213-3.5 8.62-20.998 5.184-24.628 4.926-36.682 8.685-.454.324.519.648 16.526 1.555 7.065.389h17.304l32.21 2.398 8.426 5.574 5.055 6.805-.843 5.184-12.962 6.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666 11.406 21.387 19.314 26.767 24.887 1.36 6.157-3.434 4.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73 6.935 25.017 37.59 1.296 11.536-1.814 3.76-6.481 2.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194 77.448-3.37 3.953-7.778 2.981-6.48-4.925-3.436-7.972 3.435-15.749 4.148-20.544 3.37-16.333 3.046-20.285 1.815-6.74-.13-.454-1.49.194-15.295 20.999-23.267 31.433-18.406 19.702-4.407 1.75-7.648-3.954.713-7.064 4.277-6.286 25.47-32.405 15.36-20.092 9.917-11.6-.065-1.686h-.583L44.07 198.125l-12.055 1.555-5.185-4.86.648-7.972 2.463-2.593 20.35-13.999-.064.065Z"
+          />
+        </symbol>
+        <symbol id="m-openai" viewBox="0 0 256 260">
+          <path
+            fill="currentColor"
+            d="M239.184 106.203a64.716 64.716 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.716 64.716 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.665 64.665 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.767 64.767 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483Zm-97.56 136.338a48.397 48.397 0 0 1-31.105-11.255l1.535-.87 51.67-29.825a8.595 8.595 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601Zm-104.466-44.61a48.345 48.345 0 0 1-5.781-32.589l1.534.921 51.722 29.826a8.339 8.339 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803ZM23.549 85.38a48.499 48.499 0 0 1 25.58-21.333v61.39a8.288 8.288 0 0 0 4.195 7.316l62.874 36.272-21.845 12.636a.819.819 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405v.256Zm179.466 41.695-63.08-36.63L161.73 77.86a.819.819 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.544 8.544 0 0 0-4.4-7.213Zm21.742-32.69-1.535-.922-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.716.716 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391v.205ZM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87-51.67 29.825a8.595 8.595 0 0 0-4.246 7.367l-.051 72.697Zm11.868-25.58 28.138-16.217 28.188 16.218v32.434l-28.086 16.218-28.188-16.218-.052-32.434Z"
+          />
+        </symbol>
+        <symbol id="m-cursor" viewBox="0 0 466.73 532.09">
+          <path
+            fill="currentColor"
+            d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z"
+          />
+        </symbol>
+        <symbol id="m-grok" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            d="M9.26905 15.284L17.2479 9.36086C17.6391 9.07047 18.1981 9.18374 18.3845 9.63478C19.3655 12.0135 18.9272 14.8721 16.9755 16.8349C15.0238 18.7976 12.3082 19.228 9.8261 18.2477L7.1146 19.5102C11.0037 22.1834 15.7263 21.5223 18.6774 18.5525C21.0182 16.1985 21.7432 12.9897 21.0653 10.0961L21.0714 10.1023C20.0884 5.85143 21.3131 4.15233 23.8218 0.677913C23.8812 0.595532 23.9406 0.513151 24 0.428711L20.6987 3.74866V3.73836L9.267 15.2861"
+          />
+          <path
+            fill="currentColor"
+            d="M7.62249 16.7237C4.83113 14.0422 5.3124 9.89222 7.69417 7.49905C9.45541 5.72786 12.341 5.00497 14.86 6.06768L17.5653 4.81138C17.0779 4.45714 16.4533 4.07613 15.7365 3.80839C12.4966 2.46764 8.6178 3.13492 5.98413 5.78141C3.45081 8.32904 2.65415 12.2463 4.02219 15.5889C5.04412 18.0871 3.36889 19.8541 1.68137 21.6377C1.08337 22.2699 0.483318 22.9022 0 23.5716L7.62045 16.7257"
+          />
+        </symbol>
+        <symbol id="m-opencode" viewBox="96 64 320 384">
+          <path d="M320 224V352H192V224H320Z" fill="currentColor" opacity=".35" />
+          <path
+            fill-rule="evenodd"
+            clip-rule="evenodd"
+            d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z"
+            fill="currentColor"
+          />
+        </symbol>
+        <symbol id="i-apple" viewBox="0 0 814 1000">
+          <path
+            fill="currentColor"
+            d="M788.1 340.9c-5.8 4.5-108.2 62.2-108.2 190.5 0 148.4 130.3 200.9 134.2 202.2-.6 3.2-20.7 71.9-68.7 141.9-42.8 61.6-87.5 123.1-155.5 123.1s-85.5-39.5-164-39.5c-76.5 0-103.7 40.8-165.9 40.8s-105.6-57-155.5-127C46.7 790.7 0 663 0 541.8c0-194.4 126.4-297.5 250.8-297.5 66.1 0 121.2 43.4 162.7 43.4 39.5 0 101.1-46 176.3-46 28.5 0 130.9 2.6 198.3 99.2zm-234-181.5c31.1-36.9 53.1-88.1 53.1-139.3 0-7.1-.6-14.3-1.9-20.1-50.6 1.9-110.8 33.7-147.1 75.8-28.5 32.4-55.1 83.6-55.1 135.5 0 7.8 1.3 15.6 1.9 18.1 3.2.6 8.4 1.3 13.6 1.3 45.4 0 102.5-30.4 135.5-71.3z"
+          />
+        </symbol>
+        <symbol id="i-github" viewBox="0 0 16 16">
+          <path
+            d="M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z"
+            fill="currentColor"
+            fill-rule="evenodd"
+          />
+        </symbol>
+      </defs>
+    </svg>
+
+    <header class="hero grain" id="top" data-live>
+      <nav class="nav wrap" aria-label="Site">
+        <div class="nav__in">
+          <a class="nav__brand" href="#top"><span class="seal pass-3">J5</span>J5 Code</a>
+          <div class="nav__links">
+            <a href="https://j5.codes/download">Download</a>
+            <a
+              class="nav__gh"
+              href="https://github.com/Jacksondr5/j5code"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><svg width="15" height="15" aria-hidden="true"><use href="#i-github" /></svg
+              >GitHub</a
+            >
+          </div>
+        </div>
+      </nav>
+
+      <div class="wrap hero__grid">
+        <div class="hero__copy pass-1">
+          <p class="cartouche pass-3">T3 Code with a fleet layer</p>
+          <div>
+            <h1 class="display hero__title">Steer a fleet of agents, not a handful of chats</h1>
+            <p class="hero__sub">
+              We think the next leap in agentic work comes from tools that help agents work in
+              groups. J5 Code is where we build them: Crews that answer to a Captain, agents that
+              message each other, and an Inbox for the moments they need you.
+            </p>
+            <div class="hero__actions">
+              <a
+                class="btn pass-3"
+                data-download
+                href="https://github.com/Jacksondr5/j5code/releases"
+                ><svg data-apple aria-hidden="true"><use href="#i-apple" /></svg
+                ><span data-download-label>Download for macOS</span></a
+              >
+              <a
+                class="link"
+                href="https://github.com/Jacksondr5/j5code"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Source on GitHub</a
+              >
+            </div>
+            <p class="hero__honest">
+              Early software, in daily use by its author. Expect rough edges.
+            </p>
+          </div>
+        </div>
+
+        <!-- The sea acts out whatever happens in the window. -->
+        <div class="scene" aria-hidden="true" data-scene>
+          <div class="sky pass-2"></div>
+          <div class="moon pass-2"></div>
+          <div class="mist mist--1 pass-2"></div>
+          <div class="mist mist--2 pass-2"></div>
+          <div class="mist mist--3 pass-2"></div>
+          <div class="sea pass-2" data-sea>
+            <div class="band band--1">
+              <svg class="band__strip">
+                <rect width="100%" height="18" fill="url(#crest-1)" />
+                <rect y="18" width="100%" height="100%" fill="url(#sea-1)" />
+              </svg>
+            </div>
+            <div class="band band--2 band--rev">
+              <svg class="band__strip">
+                <rect width="100%" height="26" fill="url(#crest-2)" />
+                <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+              </svg>
+            </div>
+            <div class="lane" data-lane>
+              <div class="marker" data-marker="1" hidden>
+                <span class="marker__tag">1</span><span class="marker__post"></span>
+              </div>
+              <div class="marker" data-marker="2" hidden>
+                <span class="marker__tag">2</span><span class="marker__post"></span>
+              </div>
+              <div class="marker" data-marker="3" hidden>
+                <span class="marker__tag">3</span><span class="marker__post"></span>
+              </div>
+              <div class="marker" data-marker="4" hidden>
+                <span class="marker__tag">4</span><span class="marker__post"></span>
+              </div>
+              <div class="boat" data-boat="sitter" data-state="absent" style="--bob: 4.7s">
+                <div class="boat__bob">
+                  <svg viewBox="0 0 120 100"><use href="#boat" width="120" height="100" /></svg>
+                </div>
+                <span class="boat__tag">Sitter</span>
+              </div>
+              <div class="boat" data-boat="reviewer" data-state="absent" style="--bob: 5.9s">
+                <div class="boat__bob">
+                  <svg viewBox="0 0 120 100"><use href="#boat" width="120" height="100" /></svg>
+                </div>
+                <span class="boat__tag">Reviewer</span>
+              </div>
+              <div class="boat" data-boat="builder" data-state="absent" style="--bob: 5.1s">
+                <div class="boat__bob">
+                  <svg viewBox="0 0 120 100"><use href="#boat" width="120" height="100" /></svg>
+                </div>
+                <span class="boat__tag">Builder</span>
+              </div>
+              <div
+                class="boat boat--captain"
+                data-boat="captain"
+                data-state="settled"
+                style="--bob: 6.3s"
+              >
+                <div class="boat__bob">
+                  <svg viewBox="0 0 120 104">
+                    <use href="#boat-captain" width="120" height="104" />
+                  </svg>
+                </div>
+                <span class="boat__tag">Captain</span>
+              </div>
+            </div>
+            <div class="band band--3">
+              <svg class="band__strip">
+                <rect width="100%" height="36" fill="url(#crest-3)" />
+                <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+              </svg>
+            </div>
+            <div class="band band--4 band--rev">
+              <svg class="band__strip">
+                <rect width="100%" height="50" fill="url(#crest-4)" />
+                <rect y="50" width="100%" height="100%" fill="url(#sea-4)" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero__app pass-1">
+          <p class="coach" aria-live="polite">
+            <span class="coach__step tnum" data-coach-step>Try it</span>
+            <span class="coach__text" data-coach-text
+              >This window works like the app. Send the message to the Captain.</span
+            >
+            <button type="button" class="coach__reset" data-reset hidden>
+              <svg
+                class="ico"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <use href="#i-undo" /></svg
+              >Start over
+            </button>
+          </p>
+          <div class="win" data-win>
+            <div class="app" data-app>
+              <div class="sb">
+                <p class="sb__brand">J5 Code</p>
+                <div class="sb__nav">
+                  <button type="button" class="sb__item" data-nav="inbox">
+                    <svg class="ico" aria-hidden="true"><use href="#i-inbox" /></svg>Inbox<span
+                      class="sb__count tnum"
+                      data-inbox-badge
+                      hidden
+                      >1</span
+                    >
+                  </button>
+                  <button type="button" class="sb__item" data-nav="fleet">
+                    <svg class="ico" aria-hidden="true"><use href="#i-fleet" /></svg>Fleet
+                  </button>
+                </div>
+                <p class="sb__project">
+                  <span class="sb__favicon" aria-hidden="true">HM</span>harbor-map
+                </p>
+                <button
+                  type="button"
+                  class="sb__item sb__thread"
+                  data-nav="thread"
+                  aria-current="page"
+                >
+                  <span class="sb__dot" data-dot-for="captain"></span
+                  ><span class="truncate">Tide chart redesign</span
+                  ><svg class="ico ico-3" data-captain-anchor hidden aria-label="Captain">
+                    <use href="#i-anchor" />
+                  </svg>
+                </button>
+                <ul class="sb__kids" data-kids hidden aria-label="Crew members">
+                  <li class="sb__kid">
+                    <span class="sb__dot" data-dot-for="builder"></span>Builder
+                  </li>
+                  <li class="sb__kid">
+                    <span class="sb__dot" data-dot-for="reviewer"></span>Reviewer
+                  </li>
+                  <li class="sb__kid"><span class="sb__dot" data-dot-for="sitter"></span>Sitter</li>
+                </ul>
+              </div>
+
+              <section class="pane" data-view="thread" aria-label="Thread: Tide chart redesign">
+                <p class="topbar-a">Tide chart redesign<span>harbor-map</span></p>
+                <div class="thread" data-thread tabindex="0" aria-label="Messages">
+                  <p class="bubble-a">
+                    The tide chart is hard to read on a phone. What would it take to fix?
+                  </p>
+                  <p class="reply-a">
+                    The curve has no labels, and the axis clips below 400px. I'd redraw it so
+                    tomorrow's high and low water read at a glance. I can do it alone, or put a Crew
+                    on it so the work gets an independent review.
+                  </p>
+                </div>
+                <div class="dock">
+                  <div class="banner-a" data-crew-card hidden>
+                    <button
+                      type="button"
+                      class="banner-a__head"
+                      aria-expanded="true"
+                      data-crew-fold
+                    >
+                      <svg class="ico ico-3 t-muted" aria-hidden="true">
+                        <use href="#i-users" />
+                      </svg>
+                      <span>Crew proposal</span>
+                      <span class="banner-a__count tnum">3 members</span>
+                      <svg class="ico ico-35 t-muted chev" aria-hidden="true">
+                        <use href="#i-chevron-down" />
+                      </svg>
+                    </button>
+                    <div class="crew__content" data-crew-content>
+                      <p class="crew__brief">
+                        Redraw the tide chart so tomorrow's high and low water read at a glance.
+                        Build it, review it for keyboard access and empty days, then open a pull
+                        request. Leave the CSV export alone.
+                      </p>
+                      <ul class="crew__members">
+                        <li>
+                          <svg class="mark" aria-hidden="true"><use href="#m-claude" /></svg>
+                          <div>
+                            <p class="crew__line">
+                              <b>Builder</b
+                              ><span class="t-muted">Sonnet 5.5 · High · Full access</span>
+                            </p>
+                            <p class="crew__reason">
+                              Builds the new tide chart in its own worktree.
+                            </p>
+                          </div>
+                        </li>
+                        <li>
+                          <svg class="mark" aria-hidden="true"><use href="#m-openai" /></svg>
+                          <div>
+                            <p class="crew__line">
+                              <b>Reviewer</b
+                              ><span class="t-muted">GPT-6.2-Sol · High · Full access</span>
+                            </p>
+                            <p class="crew__reason">
+                              Checks keyboard access, empty days and narrow layouts.
+                            </p>
+                          </div>
+                        </li>
+                        <li>
+                          <svg class="mark" aria-hidden="true"><use href="#m-claude" /></svg>
+                          <div>
+                            <p class="crew__line">
+                              <b>Sitter</b
+                              ><span class="t-muted">Haiku 5.5 · Low · Full access</span>
+                            </p>
+                            <p class="crew__reason">
+                              Watches CI on the pull request and triages failures.
+                            </p>
+                          </div>
+                        </li>
+                      </ul>
+                      <div class="crew__footer">
+                        <button
+                          type="button"
+                          class="btn-a btn-a--outline btn-a--sm"
+                          data-crew-decline
+                        >
+                          Decline
+                        </button>
+                        <button type="button" class="crew__approve" data-crew-approve>
+                          Approve Crew
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="banner-a" data-pb hidden>
+                    <button type="button" class="banner-a__head" aria-expanded="false" data-pb-fold>
+                      <svg class="ico ico-3 t-muted" aria-hidden="true">
+                        <use href="#i-route" />
+                      </svg>
+                      <span class="pb__title truncate"
+                        >PR group<span data-pb-now>1 of 4 · Build and test</span></span
+                      >
+                      <span class="pb__strip" data-pb-strip aria-hidden="true"
+                        ><i></i><i></i><i></i><i></i
+                      ></span>
+                      <svg class="ico ico-35 t-muted chev" aria-hidden="true">
+                        <use href="#i-chevron-down" />
+                      </svg>
+                    </button>
+                    <ol class="pb__list" data-pb-list hidden>
+                      <li><span>1.</span>Build and test</li>
+                      <li><span>2.</span>Independent review</li>
+                      <li><span>3.</span>Watch CI, triage failures</li>
+                      <li><span>4.</span>Open the pull request and report</li>
+                    </ol>
+                  </div>
+                  <form class="composer-a" data-composer>
+                    <textarea
+                      id="wb-composer"
+                      rows="2"
+                      aria-label="Message the Captain"
+                      placeholder="Ask anything. @ files, $ skills, / commands"
+                      data-composer-text
+                    >
+Put a Crew on it. I want a second pair of eyes on the result.</textarea>
+                    <div class="composer-a__row">
+                      <span class="composer-a__attach" aria-hidden="true"
+                        ><svg class="ico"><use href="#i-paperclip" /></svg
+                      ></span>
+                      <span class="composer-a__model"
+                        ><svg class="mark" aria-hidden="true"><use href="#m-claude" /></svg>Opus 5.5
+                        <span class="t-muted">High</span></span
+                      >
+                      <button
+                        type="submit"
+                        class="composer-a__send"
+                        aria-label="Send"
+                        data-send
+                        data-hot
+                      >
+                        <svg class="ico ico-35" aria-hidden="true"><use href="#i-arrow-up" /></svg>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <section class="pane" data-view="inbox" aria-label="Inbox" hidden>
+                <p class="topbar-a">Inbox</p>
+                <div class="page-a">
+                  <div class="page-a__head">
+                    <div>
+                      <h4 class="page-a__title">Inbox</h4>
+                      <p class="page-a__sub" data-inbox-count>Nothing is waiting on you</p>
+                    </div>
+                  </div>
+                  <div class="ask" data-ask hidden>
+                    <div class="ask__summary">
+                      <span class="badge-a badge-a--md badge-a--warning">Soon</span>
+                      <div>
+                        <p class="ask__from"><b>Reviewer</b><i>·</i>harbor-map<i>·</i>open 1m</p>
+                        <p class="ask__q">Days with no tide data: hide them or show a gap?</p>
+                      </div>
+                    </div>
+                    <div class="ask__body">
+                      <p class="ask__msg">
+                        The harbour gauge was offline for two days last month. Hiding those days
+                        keeps the curve smooth but makes the week look shorter. A gap is honest but
+                        leaves a hole in the chart. Which do you want?
+                      </p>
+                      <textarea
+                        id="wb-answer"
+                        class="ask__reply"
+                        rows="3"
+                        aria-label="Answer the Reviewer"
+                        placeholder="Type the answer exactly as it should be delivered"
+                        data-answer-text
+                      >
+Show a gap, and label it "No data".</textarea>
+                      <div class="ask__actions">
+                        <button type="button" class="btn-a btn-a--primary" data-answer>
+                          Answer
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="inbox__empty" data-inbox-empty>
+                    <span class="inbox__empty-mark"
+                      ><svg class="ico" aria-hidden="true"><use href="#i-inbox" /></svg
+                    ></span>
+                    <p class="inbox__empty-title">Nothing is waiting on you</p>
+                    <p class="inbox__empty-text">
+                      New questions from agents will arrive here in urgency order.
+                    </p>
+                  </div>
+                  <div class="inbox__shelf" data-inbox-shelf hidden>
+                    <p class="inbox__shelf-head">Answered <span class="tnum">1</span></p>
+                    <div class="inbox__answered">
+                      <svg class="ico" aria-hidden="true"><use href="#i-circle-check" /></svg>
+                      <p>
+                        <b>Days with no tide data: hide them or show a gap?</b>Reviewer · harbor-map
+                        · answered just now · You answered
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="pane" data-view="fleet" aria-label="Fleet" hidden>
+                <p class="topbar-a">Fleet</p>
+                <div class="page-a">
+                  <div class="page-a__head">
+                    <div>
+                      <h4 class="page-a__title">Fleet</h4>
+                      <p class="page-a__sub" data-fleet-count>1 agent across 1 project</p>
+                    </div>
+                    <span class="btn-a btn-a--outline btn-a--sm" aria-hidden="true"
+                      ><svg class="ico ico-35"><use href="#i-refresh" /></svg>Refresh</span
+                    >
+                  </div>
+                  <p class="fl__readout">harbor-mac · ledger read 2:14 PM · runtime live</p>
+                  <p class="fl__section">Active</p>
+                  <div class="fl__table" tabindex="0" aria-label="Agents">
+                    <div class="fl__grid">
+                      <div class="fl__cols fl__colhead">
+                        <span>Agent</span><span>Status</span><span class="fl__r">Open asks</span>
+                      </div>
+                      <ul class="fl__rows" data-fleet-rows></ul>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+      <svg class="arcs" data-arcs aria-hidden="true"></svg>
+    </header>
+
+    <main>
+      <!-- ── Built on T3 Code ─────────────────────────────────── -->
+      <section class="sec found" id="foundation">
+        <div class="wrap found__grid">
+          <div>
+            <h2 class="display sec__title">The hull is T3 Code. We keep it current.</h2>
+            <p class="sec__intro">
+              Everything T3 Code does, J5 Code does: six agent harnesses on your own subscriptions,
+              desktop, web and mobile clients, remote control over your tailnet, a checkpoint on
+              every turn, and the one-button PR. J5 adds a layer above it and works hard not to fork
+              the hull.
+            </p>
+            <div class="crests">
+              <div class="crests__group">
+                <p class="crests__cap">J5's agent features are built and tested on these four</p>
+                <ul>
+                  <li class="crest">
+                    <span class="crest__ring"
+                      ><svg aria-hidden="true"><use href="#m-claude" /></svg></span
+                    >Claude Code
+                  </li>
+                  <li class="crest">
+                    <span class="crest__ring"
+                      ><svg aria-hidden="true"><use href="#m-openai" /></svg></span
+                    >Codex
+                  </li>
+                  <li class="crest">
+                    <span class="crest__ring"
+                      ><svg aria-hidden="true"><use href="#m-cursor" /></svg></span
+                    >Cursor
+                  </li>
+                  <li class="crest">
+                    <span class="crest__ring"
+                      ><img
+                        alt=""
+                        src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAgKADAAQAAAABAAAAgAAAAABIjgR3AAAjOElEQVR4Ae1dCYxkV3W9tfdW3T0z3bMvPcxge2zGy2BjY0MwxEAWEBACihSCEiMUSFCiRJEsRygIiIKySUlYAkmMQSxJQAKi4AQngDcMAe87nsF4xuPxrJ6ll+rqri3n3Pfv71e/f1XP4u7+Zdeb+XXvu+/9999/57z7lv+rOiVnF1ILnNYuvV3aAsW+JJIbbe6yXRpPWyh9XtFnCsZC+ePS42ysSCv7vEq2MbwQZbQp/rSTzrjhY0puVUacPc7mF7lQepj3TBqwVd44e9QWjbMCcbawYqeR7uftBH0hUOLSo7ZonPcdZ2tnb2qrhUBg5nZ5/DRfj57XLs0qFM1j9herjAMuavPjvs428eO+Hm2vdmltwWVBrUDx7S+U7lfcL9O3d7reCgzf/kLpflv5Zfr2lgAzUxwIUZvFo9I/v12an4+6BTvH4i8WGQeEb4vTzWaSbWF6VFo7md3i/jm+LRZkZogDwLeZfq4y7lpWZlNFX0SRKDh+3PRzlWwuK8Nvunm2uMZeyGbpvjwdnRXx8/nxqM44g+V3sc79nNfwuBXfZno76ae10tlClhbVGWfw0yXrbOFnXIObrZ1kmp++UJwX9PNbBcxmcZOt7JaeVNnU2F4lfbvpcZI2Hrx/01mMxam3Cv55fp6mc/2G9XU7wWxxkjbfbvGoZFmp3t6+wtDwim25XO6KdDp9JUyXpFKpMaT143gph6lGo7EX+D5Ur9d/XKlU7jl18sRT09OlGTQKQWQw8ONkNN3icZI2C1q2D6AlmIym+XHqCx4AOr127YZduXz+9wD2r1nBXblwC4AU36jMzn7m0KED94MYdZwRB34rGy+gAMdIplloGIhmMOmDTZufz3Rfpr08KQK/bv2mX0Rv/wLsL/UejiY4pzAFr/DbB5/b/70YIrQiBi9o5DDdl9Q1GIgWp6SNwZdRnfEm0C2+es26rXD3X0KPv4iFdMML0wLwCI9hWPitI4cPPo0SCW4U/GicF16QBATSwOUJpvsyqvvAm65y46axd2ez2c+yoG5YnBaoVqsfeHb/3q+hdJ8EPvi+zkq0JUEGGXyAeQIDbb7d4gY449T1gMfPbNq89eOZTOajsHXDIrYA2votg0PDxYmJU3fAK/BKhpNdNRpvmyeOACzACjGd0sAPgadNwd809knI63mlblj8FsDwesXg4NAmkOA7AQnsoj5uZjNpaRZXaQSwRF9S949YAqDnf6wLflObLkkEJNhZHBwaOHXqxO1neEEfY4kjgA+66bHgb9y05V2ZTPajZ1iBbvYXqAXoCQaKxafHx089EVOkAR2TNGdiJoLLYGCbbqBbHsbDY3T1mq39/cV7mLkblrcFpqYmrjh65PDTqAUngNHDJoE2OWRlzdYEPhMYokSweCix0M/09Q180WXvfi53CxALYuJhF2IV2FhFs1FnYDwkgBksky/NE4S9f926Da+H+7mQJ3XD8rcAsSAmqEmIEXRiaNj5eJquFbcMGvE+LJNJy4drpTP5fOEmL29XTUALEBNig6rMw8yzRWuaIrAMdpLJOBvzptesWbcLsru9yxZKVugPsFGcUDXD0iRra7rJpiHAbscSfWkeIJ0vFH7XMnZlslogwCbECrXzMTS9qdLM7AdmYrDMviT4Baz53+aydD+T1gLEhhihXkYCHz8f27Dq0YxMiJ4UxoeGVmwLz+wqiWyBAKMQsxg8We8wPc4DMJHBMoUkwUTjlS6p+5nUFggwmoddUF+zh9X3CWDAM9F0O4H50njYc0V4Zgcq3P2o46OGLZEaJHWN0xboHXhbTVUOMFK8kGD4MY9h2qTzncBoJovPk1gD7uTZnRb40IxAF3tExlaKbMexoS8txXRKGpW0jJdSsn+iIXvG6/JMqS4lsAFJTS3WKfccYDQPO9Tft6E13O35L4UygwU/c6ij8M2WoVMkX6ZaMSDyhleIvGmHyAUrUjKMOVJ2Ni2pckZSM+gskNXptJycEnnkeF1uOTQrdxyflcmqI0Kn3CvrGWAUYkaTdzALA20kQexbwUxk8E80vePW/688PyXXvzEluzaK5Kvo8eWUVMtpqYEEqfBISQpdfmUhLW8Yyco1xYLcdawin3m2JI+XKjqldk3SEZ/EyPDyJStvcQWfBvMATPBDXDxq8/MnSufdZdCx33x1Rt73K2lZ3ScAPYVx3kGOHTO4eOjcB1Md8XRa6rDVcGQyKbluVY9sL+Tlr56ZkNtOlbXlEnWT7StjQPu5ovgx3rA5ADPaSZbRj5vuF5hYneP3L12bk+vfnpMBbI7yBWv2d2AbAk/w08ioZIC0eAaZ+KpsA3JLb1o+snlI0s+IfK+zSGB4+TKKsc4DzANEwfRPpM5g0sUS+snJ3tVX5OXd7+iVNLZESrMOfPR1RwLchjp/EIBgZxR82OAB6DUaOEgMOAElwmg+LTduGJaT1RNy7+QMiJLQG2+ultWS0j+acyHGdmGwE6K6xa0QxhMbOOHbsiUr7/z1ouT681Kq56XcwCF5mZaCHmXIciovM6kcDidn03mppLNSSWWlClnFM5UqCFHDQbmukJM/Xjck6/IZfdie2AaYq5jh5ePKVD+uuu8B7CTLGI3PFZ9AjUu93t6U/Orbh2TFuh51++zCKdjTerDnu7Gfj8zoBbLqATAR0h7fgMRyEUcWJzVwkhsKnH7JQI/8zuig/PXBE7pnkMAmiFbJwDYco3G0ytwkMHqyH/dP9O2J0kmAS68akPMuK2IdD/et4IMAwT+6OhIACz/n+nFXdPMkQY6gA/A6QeeRwYGxRHXEuYmQAineivXknRNluWt8Ws9NVAM0V+a0MfMngVaEncy46SYtT6IkwR9elZVXv2mF1LJ5mZ1FdclvDOipOiiAQ8d93A5JwJsm+DkcJEAN4JIAuYAA9XQdZKirjSQQ6CREEUz5zZEheWhqRiYx3iS6UeKxi1YZg158YMZ5meOzJsN68dVDsnLzgExV09r76QGUAPQECrsjgXoAWIwAJEEVBCD4tQB46iRAo+kAERp1uXygD/sEffLfJyeT7AXisIvaFLgoAeIyxdmSgTpqwd4/uDInF75mlcxislcB4A0M5O4g3I4AKXiDNNIyONjrs3ARFdwZ3T8m+iBBzREgVQ+J0EjXQhI4L1CTApjzjlVDcvdEqZO8gI9XE55GABqbEvwzFkiLZF3aKL8Ysf2VwzK0gWM/Zu4NzNQBdkMPTPcgObNLKwE4B4D7BwlyJAF6fh5EqOHOqwC7FoBPT0Dw695Bb5DDikAaNXlF/4Dsgie4/dQEvEC7ZlvatohcrV3FmMZDN4Ii5zVF2xXSlHFZIuj9Pf1Z2X7ViHApNwv3X6uDADgaPAISsPenQAybB2SDeUAu8AIVEKFgHgBA16HX01UlgPMC9AQ8qlpmIZuRN64Ylh9OTIFwqESyQ1sMzQP4t9DqhFZ2/9wl1eto/LUvL8qKrcMyXc1JFSBXSQDwug5dSYA4pvUggPMCpAEHhixw483ncQBqDAHuqCkRHAEIOL2AAg8de8QoCxJe4NLikGztOSa7S9O6u7ikN77wxVphNc8eRwArfl5mS0iKTGM83nL5qNTzPTJbceBX61l4ARAARyMgAR2d8wIAHzYlAO4uhxvB86E58NH7awC6RtefIvjuUCJkKiiPcQ4vVRnExOHVg8NKgKS0R5t6tMSyFQH8E3y9zTWWNoljf3GkV1ZfOCLlWk4q6OnVOrxAQIAavQBJQA8AmYJMYS5AAnA+QA9AAjgSzPV+Hfc98EmCRprgo6kCEmD6CB9Sk1cNr5JvHjsqE7Va2wnU0rZM09V87Hw9zNSKAGGGxCrY9l19/grJrxqUchXbtyRBDRIkUA+AeA06vQAJICBAWsGn5CogpTByHoB+7SaAAJXjP72AAx5SQac3qbihBXEdXuAFNvUPy/a+otw3fiLJk8G2EHYsAdJYv63ZuQbuG+4f4FYANg/1AAC/Dt0Ogu/mAZj+2VwAm0M5EAH9G7DzIAkcAZzrB9AZEADAqwcg8KCMDiuYC9AL9KQysmt4RB6YONm2kZOc2JEEoPvvH+mToW2j6P05EAAPcvDgh16ARw06wVcPwGGAc4DAC3A1kCEJ1Im7/QDuBHIJqO4fE7xGPfAA9TnwG41ZLaeRQXnYccA+IbaHq3Lh0GoZPLhPxqscFjovdCQBgICs3DYimaEhmali8wegV2oggHqAvAJfBwlqsDd4EHydCHIe4OYA3AvgW0EcAgA9/mHvn74AXkAnfXDxbuxnr8ehwNMLgAiYRmLzGEdFRvtXyZb+IXn45FEQovMo0JEESOPB/Yod65z7x7iv4JMAetALYHsHh/MAJACmeuYBgk0h0EBXA5hK6BBQhwdo0AtwAqhDQUAAHSQIugOcPZ86iVDHTnoPHh/vGF6rBOi8/u+WwqdT7+RQG+4/P9wrA2NrZAYgzwJc5/4dAWoEHkedB7wAwacH4KErAbh/Lgk5kbNXwV3vhydg71ciYK2PiaA0uEagB8D50On6HREQB/iN2izeKMvJthUbpe/ZJ2W6lqhh4LQw6zgPAPxlYNMqyQyvxNqf7p9HQcf9qrp99nwHfl3dvyOAbnoCdM4BHAG4JMRzg+Af0MbmKPyBEgDPk7n8094PoINe38Ckj+6fPb8Bz6MS84SR4lq8dzgke8c7bxjoOAJwmB3cvh6Pffvx2JfLP/Z8EMCkjf1KAuf+dQ4AwNxKwBEAT/gBJjZ19B+SMBFs4GkfPYBgI0gwERQMBw24eDpK3QeAVD0FTxCSYFZ6erOyZXg9CHAE6afV8ZAvGaGzCIBOmuktSN/YRpnVnu+7/YKSga5fx35IrgTU/Sv4uFVMAFOcDBJ44FxXD6B9H2gEHoAJGOEFAOswAC/gRkrECToPkILunzo3m1KYMI6t2ip3P/soyuT5nRM6igBc/hXwQkZ2dI1UAvdfC3q/Ss/1O/CdB1D3H+wFcB3PIYAeAM/22PUDH8AIgceBLWEgizj2D9QDkARw/xwCeKAsmwPUmY5VwujKLfjmUVFOlk521GqgowjAXtq3Zb00eoYC188JXwETPjcHcJM/BzoJIOoBnBeg+0fXxUECuLcECD5dNocBGKHbEZBAz5kDX8tQz4Bmg1dREtTx2jG8Ss/AWlkztE5OlE6gxM4ZBjqKACnswPWMjeGpXw8mftjoUXdfQI80InD3j0tAgMNZu5KAOm5TPQAJwN7vXg6xl7roCbgSwBpANZIhRW+gPoJeACRQ4kDHqoC67gVwdQCPwKePPXgcvX5kuzx5MO4X23BaQkPnEADuPzuI173Xb5JKFT0eO4AhAXS8tzEfJODyLRj/2Tv1gZD2ZrcEZK/n+M9nAoSZcbAEn84D0Ko6wOUugQ4WWCJiqxD8oSfB0pBDATeLVLIZa7J69HzJ5/4X9eNP/XdG6BgCcPzPr10jqcFRqVYIPlw/x3yAz00ft9530sDXnq/AEzQCBgAD9083TcgZ1BNwCMA1aKpxIse5AIcMfIGE3x5SPXgjSL0Iy9U5AsrlnAAEGFgxJkMDq+XoiX3uHC092R8dQwBusxY2b4UnL0oNBAg3ehT8ZgLosi90+wSeBAhAJPAggev1BMeRwPV9bguTBG5QcJ4AVGH+gAicQGpZBF9JBRl4g1zfiIyMbJMjJ/YGpSYbfNaucwiQz0tu03Zd83Pp5cZ6fPdLXb0RwI374SPgoNcTKAcagAzBdw4f6ClKJEA9mAhS0CvUAiI4b0ALwFdvwIkk5gWBTk/AnUXBN41G1u6UzFN3gGQsMfmhMwgAl5xZsUrSqzbq2K87fOj5c+AHOsd7r+eHwIe91iNApI86uBwpnBfAAMF5ATwPHxo5SnDGQMJwiKAksbhjyIkldNiHR3dIT8+wlErH9VwYEx06hAB4c2f9mDR6V8H1Y4IXuH28C4bxNxj3FXjcDryDAR91/WHvByQc/wmhAW8a4/yauObQ1QBzOiJU9Qyk6fyAebhzSHJw/QAigKj5oY0yiLlAqXQMdpIi2aEzCIDlX3bzBWjuXl3iEXg73ESPM/1m8I0EoetX8AIXDj3AWK0+RJwFMPBbxkqRYFhwBKFl7p8NDcxJLyBYKeQL+ILKuovl0IH7/GITqyefAHDD6f5Byazd7nq/ru2dy2dv53rfPeq1nu9m+44A7KXsocFRLUl98oDUTu2TRukwVnPTSMPInu/HNdbg/YIxyQ6sx44vfkwIkOpQoDmcR1CvwDjZE8wPOECwDJKBqwyqw+suk2zu3zFcufKRIbGhIwiQWb0Zyz/sANL9KwFMBqCHbt8Dn0go8LDBHVf2fVdmf/4/Ujv+pNTLeIULT/GAmAOGYGZyku5ZKbnRi6Sw7ZelZ/PrJYPezMlcSAQU6eYDPM8NC+ol1GtwOODcoCE9q14ufYMbZPz5PYmfBySfAGj0zKYLsZ8ziNZHdZUABD44FHwAaBM9zsYJPiX28yv7bpXyg/8s1aOP4XyATrDV/yOPSscBptUnD8nMxHMy88ydUl53uQzs+qAUNrwaJLDJIUvGeQq+I4FG+WFlYh6Q7RuVIawGxo/t5gmJDmiNJAf0skK/ZDbu1Mne3AOe6JgPsJuWeojD/ZYf+EeZuu1GqR5+EOnondzF80GP3jrTmAePgmf33y0nv/tHMvXYVzAf4I4fZ/puZ0B/Swg6vUENE70q0qqQFayq9UcmMgUZ2vgqPEfCUJXwkGwPwPEfS78UHrU2agSGHsD1fL7dwzGXL3gQfKeTz4gD/Ol7/l7Kj3wJ+TFG65buGSIBItQxdEz86C8xV5iS4sXvAznYXJwkslvz0JkiJK8bvFkQEKxv7SVSwAOi6VP7wbnk9rPk1gxNypDefLFIYQU6MIAF+G6TB7oCTzL44ON28FZv+aGbHPjQ2/Z4d4nWn+z1mChO3vtpmXry6wq9rvkxJJAGulkEIlTpCZCXB3V+QzmDyeQAhgFUuHX5CUhJMAHQcPk+yWzehTZ0j3RtyacPeJQAbm8/7JEAYPZnt4AAn3c9X3vpObYyejQ9wAQ8ysyBu7FH4IAPhwNcg4+L+BN0KnVYABkyvTK4+Ro4H3qN5IbkEkDd/2ZJj5yHyRt7NhpSvQB7P6vtHbr8wncCj/1Upu/9lDRm8ZOf7cb6M8UDxKpPHZHxH/+tVDFJVBKAn+YF2Mf5+4LcKCIJKPkWQR8mknkMAzr/ONNrLlH+5BIADZDZgh8nh/t3z/Kdu3eun8MBScGDYzE8AUAv3/8ZqZ/aC/AX4bYwj6gcfkgmH/oXLC648xesDIC+9v7QA5hHwIOWwU0ysOEKeDBSJJlhEVrqhbhRNC9er0pvuRKF5TDRI/gEO+j90PXBTAA+CTD71C0yu/f7AB95Fi2kpPTkN2Vm/52BFwAJQk8ATpIEJARqp6+cYzVQ3Pp6zB35NxySGZJJAP4A05oLAvePHk7A6f6VBKwyx35K9n7M1sf3yczDX0DL4/WsxQycD8yckknsK9SmTzQNAdw65mHg61AAQy+GgcKKrag7B4zkhWQSAMut7PbXSipXDJd5oevn2I+ephsySoiazGCtXju+Z3FcfxQzeJjZg/fK9O5vcBHYTALGSYTAA/DXQ9J9a/AllmujpSQmnjwCoKek8I59evNV6PUEmwfdOt0+e3xw0P0DjNrh+2V2938E9iVqV8wBph77qlRPPqUk4DAQzglQBSOBeYSBl70Jr7PjjxQkcC6QPAKgATNbr5F0cQMaDJADfL6Fo2/lkASh7pZnZbj+xvTzIAOJsUQBk8zayb0gwZd1QqirAfZ8EkE9gEcCGHOrdkjfxiuRlrxhIFkEQOul+lZK9rzr0M85+QP4dPnB4UgQeAD0/uq+70kF+/aLMutfkEspKe/+T6kcuiccCugFQjLgfJ0QkhScDJ73Njx1xO/Wa+4FC1+yDMkiAJovs/VqyYxcoI/abdLn3uNnVekRnOtvTOHBzSNf0G1f2pc8wOPUy8dlCruOdSxBreeHQ4F5AlSMP2ZVWH8lJoTc1EqWF0gOAdj7e1dIbsdb0aHxPN5cv3kAAs+DYCPvzE+/LtUjjyK6mMu+BWjFCeH+H0j557do1ZQEBB71jHoCKQxKcce7sCTkuwbJCckhAHv/y16Hv02L/XO0Hl2/ewM36PVoVP7Tid/Rh2X28X8DEZa/N/E7gqWHb5bqqWcc6MAWHABH5zaKlBioas+ma6VnA/Y2+IwiISEZBGDvH1gjuZ3vxFyuJ5josWoBCSgJPr3B7ITMPPhP2Jo9BDIkoPqoQ/X53VJ65PPgI18QDQgAqZ6AHkF1PC0sFKW48734QxZ4tyEhc4EEtCDaAuNp7qK3Y+zfAfAR1aUfQWf1Ag9AAiDf7J5vyuy+26Avo+tHrZoC6lXGDuEs3jriKOWWgUYEDAdGAjChsOEa6cMbRzppaCpkeSKnSwDcwiIFuMMMXqLMXYTejy3fOfDRkmxN7fkEH2v+Iw/j7Z6bML3Gmz2JCnD3s5Mydf+n8b7hM24+gPqx0bT34x7c/ABeAN8hHLjkfZJd/N3B08LsdAmwOM1N148NkvwV79cdM53hc52vPd/r/XCzXOuX7/07qU88CzIsb7VjG4NDwdHHpXT/J/FC0XQwD3A5jQgqcc+Z4e1SvOyD2OnsRYbTwin2ki+EcRlbEjeOt27yl71Hshuvcl3FwNchwFw/qogeX37wc1LBa1qJcv1RBDgU7Pm2lB//ivZ4QsueT8n5gHoB1TEh3P5W6cOqYLnD8hEArZK74C2Sf8VvoMc71689X0lg4HMIwLzvp1/DrP9fobEpkxxQX5C1dP9nZWbvrXNDgZEgGAr08TCHgl2/L4XNr8NtcaBYnrA8BMANZ7HkK1z5IX3gw2erDnxKNKKN/Rj3K09/By95/EP4Dv/yNNMZXBVeoFE+IaUffUIqB38yRwIUQfpyo4gPi7g5lOoZkcGrP4xvPe9CwvIsDZeeAAR/6y9Iz2tv1HGfs6S5no/qeOBX998h0z/8BMb/48kc91vxAvOB2vh+mbzrz/ASyQO8QQ2OAEYEDgt4Wji0VYq/8DHJrca7j8vgCVoRgHW14OtmOzuJG8ysu0R6XnODpAfwsIfg63hv63y2FA5OqPZ9X0p3fQTv6h/U+NldcBnPIgmO75bJO/4Uzwvui/UEOifAR2blDim+9qOYHI690CTwsfP1sGFaEYAZYk8IzzxThS4PD3p6rvwDSQ+O6V6/gm+bPNrzWR38AOueb0npzg/jRY+EzvhP9965dMU3kSZvvwEPre7Qs6xRKTkc6EESjF4ifZe8H49CF+W7BHbZeTWPI0CrzK3s8wqNN+Bv7oxdK9m1l4cPetyIjx5P8PnjS3ioMvPA56T0g4/rS5iJXO7F31xrK0lw8mklwcwTX8VQj5+XQW72fpO2Y5gfuw77A9uQcM6TwlZYzbOj1duGeSe0zd0uES4xg+/dSQYPQ/QPLBjwcP/46RW+0VO+71P4/t6tGBr4Pn8cN9tdIMFpuJd66ahM/fAvpAqP0HvpBzAErlMS6JePrer5QcyLRkGAx3H/Zjxn2RZDIwAztctoaSXk40PtMw+gfO3oE9rLU1m86sU7xMy3Pn0MW6jfl5mHbpbaiacc8JhJv+gCSNColaX86FewYfSI9Fx8PX7z4BrsDQ+D6xgKsF9cPXQvCMLvE54T+YkRg2HmYs2fId5GAEuOOym0Yf26H1+NPt8yn5HETVV2fxvf1D2OYeAy3CR+5mViP276AQD/M7e9e243fkbVWZ7MIDb+V/l6+W03SHblyyWDt4VS+SJWOvgG83M/xtB3GHnOvgMQI+/eQuxa2aIEsHwhQ8wA2ajX649mMpmzIwALwKPTyl68xcPXtxk4EPJmCfyLHnx3y/rJe0VbVPFsg2Rwwdrh7MFnOcQIIgp8HJ56WfqauMya6KVpnlqter8lnLXEpCgEXL+te07u7qyrkYgT2Rb8wqkebJdzA5/35GFkuJpksq9r/HRa305qzJTL+J51NyS5BQKMQswWqqtPAJ7knxiNy/g41jPdkOgW8DBqh6Wl6XNX3lBoiOiWxvRGBQHfi/svGrsheS1AbIgRaqZ4BdKv6DycfQ8QzRgtROPTpdLNfsaunpwWCLAx3Fgx003OqywJwEQGyxQXD9OOHcPUVcTWmnpi9yMRLVAKsAmxQq18nZWcFzcPwAQ/xMX1ZKwz69PTpT/0M3f15W8BYkJsUJMoyFa5OEzDOYCfyTL6BTXpRw4fvAsXw5ZVNyShBYgFMUFdmnCKxFlVS6euwTwAI0y0YBmjUhlGpp06eeJDlrkrl7cFiIXX+6NewMfQKhpijd2H0AvYLgTlQke6XJ6e6O3t25/NZt9opXbl0rcA1v03HDt2+Ce4MoHna0WUcUeUCBo3AkTBRxlKDCMC49TpMcyWmpwc3zNQHCym0+lLmaEblrYFqtXqF5878MxNuGoUcCMCQWaaSVbQiECdP6rXBCptIcCBHmezPOmJiVP/VywOrQcJLmDGbliaFqjVat868Oy+P8fVCLABHiWCgW+gmwwrSQIQTAumG8BRyXxmM28gE+Onbh8YKPan05muJ7CWXERZrVa+SPAx7vvA+7r1+DgCsGZGhOCnN+ZAZWIrEliaEcDy0Y5t4lM/6untxZwgd50auh+L0gKYe9343IH9N6NwAm5Hq54fJQDrRPDDEB0CfFCjQFua2VmI6SonJyf2gJW39PT0vgrvDawKr9JVzrkF0K57Tp44/t7njx2xCZ8Put/7DXSTYW9HJZrAZ6UIHEnA4INp7p0yejC/ESdWB/iZ0dE11/T1D/wN8p7dG0Q4sRu0BUqlqck/OXr08N2ey/d7fivdJ4iRwaSRQkE3sH0CmG7gG1Es7hOAttg4iJBeuXJkJ4jwHrxI8uYuoKffApjk3Qrgv3z8+LFHALyBaT19Icn8zEOg7VwDvUkSWCMA1CYv4KcZ8CYN8DjwfRt1LQf7BXksGbdgeLgY84RLM5n0DvADXw7A34F5aYdp4HugVqs/gcndgxjjH56cGN+HJR5/9NB6rIFowBvAvozqdo6RoAn4oMnDl/EZJ1A8GHzwTTfw46RPCJ8A/rmmU/qHXc+XUZ3xVoFlLWdgw55O8POZ7kvqdhA86lEQfQK0AtzOMRktk3U1m/7dQEbYiJQM1qAWp406C2wXmMc/h/lJBjuXOm0++KbDHF7Xru/bqHdy8NvFdF9Sjx5sK9oofT1KAkuPymh5KEaD2Rnhj/DOC8wQDSzcAIymxcUtv12MoJrNQDfJ8w30qIwr28/fKn257HFt59fF0uOktRUl28ri1O2wNIu3kpbPyvClXx/1ADQwAxvfpNkoLTCNgZIXtsB49LCyLC/JQxvPo4weMKnNl9QtMH8nBt5/NJjNl9TjDrYX7Qa0r8fZ4sowm9WDcQaV7TwAG90y8wRe0LyAD4jpdiFKO9d0O5d2/0B0HvBWHtMYonFn7ZxPvw1Za4vHSdrsYJv5usUpfZ15fJvF7VxKBou7WPDpE4AZ/Mb241YIL0QSMFBnsHNMMi/zUFp+plGnjB4wzSuDNgYr08U699Paz+7A4r6kHnew3cxueivJfJZG3YKv0xbGDQzLSGmN7suozri5dep+vJXd8pm0azFueqCGdbB4K2nntkpfKnvYoAtc0M9nOmVUNxulD6gfb2W3c1mVqG42Sg0+GGajtIb1ZVS3cymjoFtanN3KtzwWp2SgPRribNE8SYwTgGjwbaYbUHFx2qJgW/5Wdl7T8pjuS+oaOAQwY7SBzeZLd0b8JytigPrSzvdtLMHipvuSOgPzvJgC28IPFvdlVGf8bA5exy/Lj1O3oBtBFolrcLPFSdp8u8WjkuX7Nj9uOiWDledi7jPO5qcnXTcg/Hr6NtMpo3pc3PKZZLmm+/nN7kvqFjRvtHGjcWY2WzvJND99oXhcub6Nuh+sbN/WCboBEq2rbzc9TtLm2xeK8zp+fj9O3YLlCUGzBMq4xvZtpvvydHS/bD+/XdtsFvfz+7ZO1MMG9yrv20xvJ/20VjqLt7Sobpf202PBZsaFwLD0c5Vx17IyrcIvNtkEAG7Oj5t+rpJtZmX47TfP9v9tVpxWeBtrbgAAAABJRU5ErkJggg=="
+                        style="border-radius: 7px" /></span
+                    >Antigravity
+                  </li>
+                </ul>
+              </div>
+              <div class="crests__group">
+                <p class="crests__cap">These run as T3 Code ships them</p>
+                <ul>
+                  <li class="crest">
+                    <span class="crest__ring"
+                      ><svg aria-hidden="true"><use href="#m-grok" /></svg></span
+                    >Grok
+                  </li>
+                  <li class="crest">
+                    <span class="crest__ring"
+                      ><svg aria-hidden="true"><use href="#m-opencode" /></svg></span
+                    >OpenCode
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <p class="found__note">
+              Crews, personas, Playbooks, agent-to-agent messaging and skills are J5's own. On Grok
+              and OpenCode they may be partial.
+            </p>
+            <p class="found__note">
+              Want normal T3 Code? It is excellent.
+              <a class="link" href="https://t3.codes" target="_blank" rel="noopener noreferrer"
+                >Get it at t3.codes</a
+              >
+            </p>
+          </div>
+
+          <aside class="colophon" aria-label="How J5 stays in sync with T3 Code">
+            <p class="colophon__seal" aria-hidden="true">
+              <span>pinned at<b>59651c1</b></span>
+            </p>
+            <h3 class="colophon__title">How J5 stays in sync</h3>
+            <dl>
+              <div class="colophon__row">
+                <dt>Upstream</dt>
+                <dd>
+                  <a
+                    href="https://github.com/pingdotgg/t3code"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >pingdotgg/t3code</a
+                  >, tracking its
+                  <a
+                    href="https://github.com/pingdotgg/t3code/tree/main"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >main branch</a
+                  >
+                </dd>
+              </div>
+              <div class="colophon__row">
+                <dt>Pinned commit</dt>
+                <dd>
+                  <code>59651c1</code> as of 2026-11-22, in
+                  <a
+                    href="https://github.com/Jacksondr5/j5code/releases/tag/v0.0.55"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >J5 Code 0.0.55</a
+                  >
+                </dd>
+              </div>
+              <div class="colophon__row">
+                <dt>Cadence</dt>
+                <dd>We stay as current as we can, but they ship fast. Please be patient.</dd>
+              </div>
+              <div class="colophon__row">
+                <dt>Policy</dt>
+                <dd>
+                  <a
+                    href="https://github.com/Jacksondr5/j5code/blob/j5/main/FORK.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >FORK.md</a
+                  >
+                  says how we merge with T3 Code. The
+                  <a
+                    href="https://github.com/Jacksondr5/j5code/blob/j5/main/docs/j5/product/upstream.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >register of divergences</a
+                  >
+                  lists where we chose to differ.
+                </dd>
+              </div>
+            </dl>
+            <p class="colophon__foot">The pinned commit is the one in the latest stable release.</p>
+          </aside>
+
+          <ul class="found__list">
+            <li>Bring your own subscription. No keys resold, no quota caps.</li>
+            <li>Desktop, web and mobile. Control a server from a phone.</li>
+            <li>A strong commitment to performance and quality.</li>
+            <li>Commit, push and open a PR from one button.</li>
+            <li>MIT licensed, both of us.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ── The fleet layer ──────────────────────────────────── -->
+      <section class="sec fleet" id="fleet">
+        <div class="wrap">
+          <div class="sec__head">
+            <h2 class="display sec__title">Seven tools for running agents as a fleet</h2>
+            <p class="sec__intro">
+              <span class="stamp">Shipped</span> All seven are ready to use today.
+            </p>
+          </div>
+
+          <div class="triptych">
+            <article class="sheet">
+              <div class="sheet__print grain" data-live>
+                <h3 class="sheet__label">Agent-to-agent messaging</h3>
+                <div class="mist" style="left: -6%; width: 52%; bottom: 300px"></div>
+                <div class="horizon"></div>
+                <div class="sea">
+                  <div class="band band--1">
+                    <svg class="band__strip">
+                      <rect width="100%" height="18" fill="url(#crest-1)" />
+                      <rect y="18" width="100%" height="100%" fill="url(#sea-1)" />
+                    </svg>
+                  </div>
+                  <div class="band band--2 band--rev">
+                    <svg class="band__strip">
+                      <rect width="100%" height="26" fill="url(#crest-2)" />
+                      <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: -14px; height: 104px">
+                    <div
+                      class="boat"
+                      data-id="far"
+                      data-state="running"
+                      style="--w: 46px; left: 66%; --bob: 5.5s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="lane">
+                    <div
+                      class="boat"
+                      data-id="mid"
+                      data-state="running"
+                      style="--w: 84px; left: 8%; --bob: 5.1s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="band band--3">
+                    <svg class="band__strip">
+                      <rect width="100%" height="36" fill="url(#crest-3)" />
+                      <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: 118px; height: 104px">
+                    <div
+                      class="boat"
+                      data-id="near"
+                      data-state="running"
+                      style="--w: 104px; left: 50%; --bob: 6.2s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="band band--4 band--rev">
+                    <svg class="band__strip">
+                      <rect width="100%" height="50" fill="url(#crest-4)" />
+                      <rect y="50" width="100%" height="100%" fill="url(#sea-4)" />
+                    </svg>
+                  </div>
+                </div>
+                <svg
+                  class="arcs arcs--loop"
+                  data-links="mid>far,near>mid,far>near"
+                  aria-hidden="true"
+                ></svg>
+              </div>
+              <div class="sheet__body">
+                <p>
+                  Agents message each other directly to get work done. Messaging is built into the
+                  platform that runs your agents, so messages arrive reliably and read naturally, to
+                  you and to them.
+                </p>
+              </div>
+            </article>
+
+            <article class="sheet">
+              <div class="sheet__print grain" data-live>
+                <h3 class="sheet__label">Crews</h3>
+                <div class="sheet__moon"></div>
+                <div class="mist" style="left: 30%; width: 60%; bottom: 274px"></div>
+                <div class="horizon"></div>
+                <div class="sea">
+                  <div class="band band--1">
+                    <svg class="band__strip">
+                      <rect width="100%" height="18" fill="url(#crest-1)" />
+                      <rect y="18" width="100%" height="100%" fill="url(#sea-1)" />
+                    </svg>
+                  </div>
+                  <div class="band band--2 band--rev">
+                    <svg class="band__strip">
+                      <rect width="100%" height="26" fill="url(#crest-2)" />
+                      <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+                    </svg>
+                  </div>
+                  <div class="lane">
+                    <div class="boat" data-state="running" style="--w: 62px; left: 9%; --bob: 5.3s">
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div
+                      class="boat"
+                      data-state="running"
+                      style="--w: 62px; left: 41%; --bob: 4.6s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div
+                      class="boat"
+                      data-state="waiting"
+                      style="--w: 62px; left: 73%; --bob: 5.8s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="band band--3">
+                    <svg class="band__strip">
+                      <rect width="100%" height="36" fill="url(#crest-3)" />
+                      <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: 118px; height: 112px">
+                    <div
+                      class="boat boat--captain"
+                      data-state="running"
+                      style="--w: 132px; left: 31%; --bob: 6.4s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 104">
+                          <use href="#boat-captain" width="120" height="104" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="band band--4 band--rev">
+                    <svg class="band__strip">
+                      <rect width="100%" height="50" fill="url(#crest-4)" />
+                      <rect y="50" width="100%" height="100%" fill="url(#sea-4)" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <div class="sheet__body">
+                <p>
+                  Launch a group of agents with a single goal. Use personas to give each one a role.
+                  Talk to the Captain, so your attention stays in one place.
+                </p>
+              </div>
+            </article>
+
+            <article class="sheet">
+              <div class="sheet__print grain" data-live>
+                <h3 class="sheet__label">Playbooks</h3>
+                <div class="mist" style="left: 44%; width: 70%; bottom: 316px"></div>
+                <div class="horizon"></div>
+                <div class="sea">
+                  <div class="band band--1">
+                    <svg class="band__strip">
+                      <rect width="100%" height="18" fill="url(#crest-1)" />
+                      <rect y="18" width="100%" height="100%" fill="url(#sea-1)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: -52px; height: 104px">
+                    <div class="marker" style="left: 78%; scale: 0.55; transform-origin: 50% 100%">
+                      <span class="marker__tag">5</span><span class="marker__post"></span>
+                    </div>
+                  </div>
+                  <div class="band band--2 band--rev">
+                    <svg class="band__strip">
+                      <rect width="100%" height="26" fill="url(#crest-2)" />
+                      <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+                    </svg>
+                  </div>
+                  <div class="lane">
+                    <div class="marker" style="left: 58%; scale: 0.8; transform-origin: 50% 100%">
+                      <span class="marker__tag">4</span><span class="marker__post"></span>
+                    </div>
+                    <div
+                      class="boat"
+                      data-state="running"
+                      style="--w: 60px; left: 22%; --bob: 5.2s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div
+                      class="marker"
+                      data-passed
+                      style="left: 6%; scale: 0.8; transform-origin: 50% 100%"
+                    >
+                      <span class="marker__tag">3</span><span class="marker__post"></span>
+                    </div>
+                  </div>
+                  <div class="band band--3">
+                    <svg class="band__strip">
+                      <rect width="100%" height="36" fill="url(#crest-3)" />
+                      <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: 118px; height: 112px">
+                    <div
+                      class="marker"
+                      data-passed
+                      style="left: 74%; scale: 1.25; transform-origin: 50% 100%"
+                    >
+                      <span class="marker__tag">2</span><span class="marker__post"></span>
+                    </div>
+                    <div
+                      class="boat boat--captain"
+                      data-state="running"
+                      style="--w: 118px; left: 30%; --bob: 6.1s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 104">
+                          <use href="#boat-captain" width="120" height="104" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="band band--4 band--rev">
+                    <svg class="band__strip">
+                      <rect width="100%" height="50" fill="url(#crest-4)" />
+                      <rect y="50" width="100%" height="100%" fill="url(#sea-4)" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <div class="sheet__body">
+                <p>
+                  Keep agents on track through long-running work. Steer a Crew toward a common goal,
+                  and see how far along the work is at a glance.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <div class="panels">
+            <article class="panel panel--7">
+              <h3>Cross-server A2A</h3>
+              <div class="panel__print grain" data-live aria-hidden="true">
+                <span class="shore__tag shore__tag--l">Cloud VM</span>
+                <span class="shore__tag shore__tag--r">Local server</span>
+                <div class="shore shore--l"></div>
+                <div class="shore shore--r"></div>
+                <div class="sea">
+                  <div class="band band--2 band--rev" style="top: 0">
+                    <svg class="band__strip">
+                      <rect width="100%" height="26" fill="url(#crest-2)" />
+                      <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: -52px; height: 104px">
+                    <div
+                      class="boat"
+                      data-id="west"
+                      data-state="running"
+                      style="--w: 70px; left: 24%; --bob: 5.2s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div
+                      class="boat"
+                      data-id="east"
+                      data-state="running"
+                      style="--w: 70px; left: calc(76% - 70px); --bob: 6s"
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="band band--3" style="top: 36px">
+                    <svg class="band__strip">
+                      <rect width="100%" height="36" fill="url(#crest-3)" />
+                      <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+                    </svg>
+                  </div>
+                </div>
+                <svg class="arcs arcs--loop" data-links="west>east"></svg>
+              </div>
+              <div class="panel__copy">
+                <p>
+                  Link the machines you run J5 on, and agents message each other across them,
+                  wherever they are. Give each machine its own capabilities and let an agent borrow
+                  them from anywhere.
+                </p>
+                <p><a class="link" href="https://j5.codes/linking">How linking works</a></p>
+              </div>
+            </article>
+
+            <article class="panel panel--5">
+              <h3>Personas</h3>
+              <div class="panel__print grain" data-live aria-hidden="true">
+                <div class="sea">
+                  <div class="band band--2 band--rev" style="top: 0">
+                    <svg class="band__strip">
+                      <rect width="100%" height="26" fill="url(#crest-2)" />
+                      <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+                    </svg>
+                  </div>
+                  <div class="lane" style="top: -52px; height: 104px">
+                    <div
+                      class="boat"
+                      data-state="running"
+                      style="
+                        --w: 72px;
+                        left: 6%;
+                        --bob: 5.2s;
+                        --p1: #efe7d3;
+                        --p2: #e0aa45;
+                        --p3: #c4b897;
+                      "
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                      <span class="boat__tag boat__tag--two">Builder<small>Sonnet 5.5</small></span>
+                    </div>
+                    <div
+                      class="boat"
+                      data-state="running"
+                      style="
+                        --w: 72px;
+                        left: calc(50% - 36px);
+                        --bob: 6s;
+                        --p1: #efe7d3;
+                        --p2: #62b196;
+                        --p3: #c4b897;
+                      "
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                      <span class="boat__tag boat__tag--two"
+                        >Reviewer<small>GPT-6.2-Sol</small></span
+                      >
+                    </div>
+                    <div
+                      class="boat"
+                      data-state="running"
+                      style="
+                        --w: 72px;
+                        left: calc(94% - 72px);
+                        --bob: 4.8s;
+                        --p1: #efe7d3;
+                        --p2: #a9c4dc;
+                        --p3: #c4b897;
+                      "
+                    >
+                      <div class="boat__bob">
+                        <svg viewBox="0 0 120 100">
+                          <use href="#boat" width="120" height="100" />
+                        </svg>
+                      </div>
+                      <span class="boat__tag boat__tag--two">Sitter<small>Haiku 5.5</small></span>
+                    </div>
+                  </div>
+                  <div class="band band--3" style="top: 36px">
+                    <svg class="band__strip">
+                      <rect width="100%" height="36" fill="url(#crest-3)" />
+                      <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <div class="panel__copy">
+                <p>
+                  Pick the right model for the job. Give it a personality. Share it with everyone on
+                  your team.
+                </p>
+              </div>
+            </article>
+
+            <article class="panel panel--5">
+              <h3>Inbox</h3>
+              <div class="win" aria-hidden="true">
+                <div class="app">
+                  <div class="page-a">
+                    <div class="ask__summary">
+                      <span class="badge-a badge-a--md badge-a--warning">Soon</span>
+                      <div>
+                        <p class="ask__from">
+                          <b>Release checker</b><i>·</i>todo-app<i>·</i>open 12m
+                        </p>
+                        <p class="ask__q">Merge the sort-order fix now?</p>
+                      </div>
+                    </div>
+                    <div class="ask__summary" style="border-top: 1px solid var(--a-border)">
+                      <span class="badge-a badge-a--md" style="background: var(--a-accent)"
+                        >FYI</span
+                      >
+                      <div>
+                        <p class="ask__from"><b>Docs writer</b><i>·</i>todo-app<i>·</i>open 40m</p>
+                        <p class="ask__q">Rename the <code>done</code> flag in the README?</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="panel__copy">
+                <p>
+                  Agents send you a message when they need you. Answer from one place instead of
+                  hunting down the chat.
+                </p>
+              </div>
+            </article>
+
+            <article class="panel panel--7">
+              <h3>Fleet page</h3>
+              <div class="win" aria-hidden="true">
+                <div class="app">
+                  <div class="page-a">
+                    <div class="fl__table" style="margin-top: 12px">
+                      <div class="fl__grid">
+                        <div class="fl__cols fl__colhead">
+                          <span>Agent</span><span>Status</span><span class="fl__r">Open asks</span
+                          ><span class="fl__r">Last activity</span>
+                        </div>
+                        <ul class="fl__rows">
+                          <li>
+                            <div class="fl__cols fl__row">
+                              <span class="fl__name"
+                                ><span class="truncate">Ship the invoice export</span
+                                ><svg class="ico ico-35"><use href="#i-anchor" /></svg></span
+                              ><span>Working</span
+                              ><span class="fl__r tnum">Owes 0 · Awaiting 1</span
+                              ><span class="fl__r t-muted">6m ago</span>
+                            </div>
+                          </li>
+                          <li>
+                            <div class="fl__crewhead">
+                              <b>Crew · Invoice export</b>3 seats · 2 working
+                            </div>
+                          </li>
+                          <li>
+                            <div class="fl__cols fl__row" style="--depth: 1">
+                              <span class="fl__name"
+                                ><span class="truncate">Write the CSV exporter</span
+                                ><span class="badge-a badge-a--outline">builder</span></span
+                              ><span>Working</span
+                              ><span class="fl__r tnum">Owes 0 · Awaiting 0</span
+                              ><span class="fl__r t-muted">5m ago</span>
+                            </div>
+                          </li>
+                          <li>
+                            <div class="fl__cols fl__row" style="--depth: 1">
+                              <span class="fl__name"
+                                ><span class="truncate">Review the export screen</span
+                                ><span class="badge-a badge-a--outline">reviewer</span></span
+                              ><span>Working</span
+                              ><span class="fl__r tnum">Owes 0 · Awaiting 0</span
+                              ><span class="fl__r t-muted">2m ago</span>
+                            </div>
+                          </li>
+                          <li>
+                            <div class="fl__cols fl__row" style="--depth: 1">
+                              <span class="fl__name"
+                                ><span class="truncate">Check the iOS share sheet</span
+                                ><span class="badge-a badge-a--outline">ios-reviewer</span></span
+                              ><span style="color: var(--a-warning-fg)">Stalled</span
+                              ><span class="fl__r tnum">Owes 1 · Awaiting 0</span
+                              ><span class="fl__r t-muted">48m ago</span>
+                            </div>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="panel__copy">
+                <p>
+                  See what every agent is doing at a glance. Stalled or stuck agents show up here,
+                  so it's easy to keep things moving.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <p class="fleet__docs">
+            Every tool above has a definition of record, with acceptance criteria, in the
+            <a
+              class="link"
+              href="https://github.com/Jacksondr5/j5code/tree/j5/main/docs/j5/product"
+              target="_blank"
+              rel="noopener noreferrer"
+              >product docs</a
+            >.
+          </p>
+        </div>
+      </section>
+
+      <!-- ── On the horizon ───────────────────────────────────── -->
+      <section class="sec horizon" id="horizon" style="padding-top: 0">
+        <div class="wrap">
+          <div class="sec__head">
+            <h2 class="display sec__title">On the horizon</h2>
+            <p class="sec__intro">
+              These take your agents further: other people in front of your agents, and a fleet
+              that's easier to keep in view.
+            </p>
+            <ul class="key" aria-label="What the status marks mean">
+              <li>
+                <span class="stamp stamp--charted">Charted</span>In dry dock, being built. Its boat
+                is cut in key-line, waiting for colour.
+              </li>
+              <li>
+                <span class="stamp stamp--horizon">Horizon</span>On our roadmap. Its boat is still a
+                sketch.
+              </li>
+            </ul>
+          </div>
+          <div class="horizon__print grain" data-live aria-hidden="true">
+            <div class="horizon__sun"></div>
+            <div class="mist" style="left: 6%; width: 30%; bottom: 210px"></div>
+            <div
+              class="mist"
+              style="right: 6%; width: 38%; bottom: 176px; background: rgb(239 231 211 / 30%)"
+            ></div>
+            <div class="sea">
+              <div class="band band--1">
+                <svg class="band__strip">
+                  <rect width="100%" height="18" fill="url(#crest-1)" />
+                  <rect y="18" width="100%" height="100%" fill="url(#sea-1)" />
+                </svg>
+              </div>
+              <div class="lane" style="top: -62px; height: 104px">
+                <div
+                  class="boat"
+                  data-state="proposed"
+                  style="--w: 92px; left: calc(17.9% - 46px); --bob: 5.4s"
+                >
+                  <div class="boat__bob">
+                    <svg viewBox="0 0 120 100"><use href="#boat" width="120" height="100" /></svg>
+                  </div>
+                  <span class="boat__tag">Share chats</span>
+                </div>
+                <div
+                  class="boat"
+                  data-state="proposed"
+                  style="--w: 92px; left: calc(53.6% - 46px); --bob: 6.1s"
+                >
+                  <div class="boat__bob">
+                    <svg viewBox="0 0 120 100"><use href="#boat" width="120" height="100" /></svg>
+                  </div>
+                  <span class="boat__tag">Your team</span>
+                </div>
+                <div
+                  class="boat"
+                  data-state="proposed"
+                  style="--w: 76px; left: calc(85.7% - 38px); --bob: 5s; --dash: 3 5"
+                >
+                  <div class="boat__bob">
+                    <svg viewBox="0 0 120 100"><use href="#boat" width="120" height="100" /></svg>
+                  </div>
+                  <span class="boat__tag">Fleet UX</span>
+                </div>
+              </div>
+              <div class="band band--2 band--rev">
+                <svg class="band__strip">
+                  <rect width="100%" height="26" fill="url(#crest-2)" />
+                  <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+                </svg>
+              </div>
+              <div class="band band--3" style="top: 96px">
+                <svg class="band__strip">
+                  <rect width="100%" height="36" fill="url(#crest-3)" />
+                  <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+                </svg>
+              </div>
+            </div>
+          </div>
+          <div class="horizon__grid">
+            <article class="horizon__item">
+              <span class="stamp stamp--charted">Charted</span>
+              <h3>Share chats with others</h3>
+              <p>Put someone in front of your agent instead of copying its answers to them.</p>
+              <ul>
+                <li>Share links open in the browser. Nothing to install.</li>
+                <li>Let them talk to your agent, or just watch what it says.</li>
+              </ul>
+            </article>
+            <article class="horizon__item">
+              <span class="stamp stamp--charted">Charted</span>
+              <h3>Collaborate with your whole team</h3>
+              <p>Share agents on a single server or project.</p>
+              <ul>
+                <li>Agents always know who's talking.</li>
+                <li>Tools to help you manage agents in a shared environment.</li>
+              </ul>
+            </article>
+            <article class="horizon__item">
+              <span class="stamp stamp--horizon">Horizon</span>
+              <h3>Better fleet management UX</h3>
+              <p>
+                Keep the right agents in front of you, while the background ones reach you as you
+                need them.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Q&A ──────────────────────────────────────────────── -->
+      <section class="sec qa" id="qa">
+        <div class="wrap qa__grid">
+          <h2 class="display sec__title">Questions people ask</h2>
+          <dl class="qa__list">
+            <div class="qa__item">
+              <dt>Why did you build this?</dt>
+              <dd>
+                The existing tools were great for one agent at a time, but features for running many
+                agents together were few and far between. So we forked the tool with the best
+                starting point and built the things we wanted to see.
+              </dd>
+            </div>
+            <div class="qa__item">
+              <dt>Why is it called J5 Code?</dt>
+              <dd>
+                We wanted you to be able to install this alongside T3 Code without clashing with
+                your existing setup. A separate app, a separate workspace and a separate server
+                needed a different name. "J5" is just the first and last character of the original
+                maintainer's GitHub username. Nothing special.
+              </dd>
+            </div>
+            <div class="qa__item">
+              <dt>Can I fork this and build my own thing?</dt>
+              <dd>Of course!</dd>
+            </div>
+            <div class="qa__item">
+              <dt>Will you contribute back to T3 Code?</dt>
+              <dd>
+                Gladly, following their
+                <a
+                  class="link"
+                  href="https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >contribution guide</a
+                >. In practice that means bug fixes: they've said they aren't taking new features
+                from outside right now, so we don't try to send ours upstream.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ── Take the helm ────────────────────────────────────── -->
+      <section class="sec cta grain" id="download" data-live>
+        <div class="wrap cta__in">
+          <h2 class="display cta__title">Take the helm</h2>
+          <p class="cta__sub">
+            Free, MIT licensed, and a tracking fork of T3 Code. Bring the subscriptions you already
+            have.
+          </p>
+          <div class="cta__actions">
+            <a class="btn" data-download href="https://github.com/Jacksondr5/j5code/releases"
+              ><svg data-apple aria-hidden="true"><use href="#i-apple" /></svg
+              ><span data-download-label>Download for macOS</span></a
+            >
+            <div class="cmd">
+              <code id="wb-install" data-cmd>curl -fsSL https://j5.codes/install.sh | sh</code
+              ><button type="button" data-copy aria-label="Copy the install command">Copy</button>
+            </div>
+          </div>
+          <p class="cta__note">
+            Apps for Apple Silicon Macs and Windows (beta). The installer puts a self-contained
+            server on macOS or Linux x64.
+            <a class="link" href="https://j5.codes/download">All download options</a>
+          </p>
+        </div>
+        <div class="cta__scene" aria-hidden="true">
+          <div class="sea">
+            <div class="band band--1">
+              <svg class="band__strip">
+                <rect width="100%" height="18" fill="url(#crest-1)" />
+                <rect y="18" width="100%" height="100%" fill="url(#sea-1)" />
+              </svg>
+            </div>
+            <div class="band band--2 band--rev">
+              <svg class="band__strip">
+                <rect width="100%" height="26" fill="url(#crest-2)" />
+                <rect y="26" width="100%" height="100%" fill="url(#sea-2)" />
+              </svg>
+            </div>
+            <div class="lane">
+              <div class="boat boat--captain" data-state="running" style="--bob: 6.4s">
+                <div class="boat__bob">
+                  <svg viewBox="0 0 120 104">
+                    <use href="#boat-captain" width="120" height="104" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div class="band band--3">
+              <svg class="band__strip">
+                <rect width="100%" height="36" fill="url(#crest-3)" />
+                <rect y="36" width="100%" height="100%" fill="url(#sea-3)" />
+              </svg>
+            </div>
+            <div class="band band--4 band--rev" style="top: 200px">
+              <svg class="band__strip">
+                <rect width="100%" height="50" fill="url(#crest-4)" />
+                <rect y="50" width="100%" height="100%" fill="url(#sea-4)" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer__in">
+        <p class="footer__brand">
+          <span class="seal">J5</span
+          ><span
+            >J5 Code is a tracking fork of
+            <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>.
+            <a
+              href="https://github.com/Jacksondr5/j5code/blob/j5/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+              >MIT licensed</a
+            >.</span
+          >
+        </p>
+        <div class="footer__links">
+          <a href="https://github.com/Jacksondr5/j5code" target="_blank" rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/Jacksondr5/j5code/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Releases</a
+          >
+          <a
+            href="https://github.com/Jacksondr5/j5code/blob/j5/main/docs/j5/user/install.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Install guide</a
+          >
+          <a href="https://j5.codes/download">Download</a>
+          <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>
+          <a href="https://j5.codes/privacy-policy">Privacy</a>
+          <a href="https://j5.codes/legal">Legal</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const $ = (s, r = document) => r.querySelector(s);
+        const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+        const stackedQuery = matchMedia("(max-width: 1060px)");
+
+        // Continuous motion runs only while its scene is on screen and the tab is visible.
+        const live = new IntersectionObserver(
+          (entries) => {
+            for (const e of entries)
+              e.target.classList.toggle("is-live", e.isIntersecting && !document.hidden);
+          },
+          { rootMargin: "60px" },
+        );
+        const scenes = $$("[data-live]");
+        const watch = () => scenes.forEach((el) => (live.unobserve(el), live.observe(el)));
+        watch();
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) scenes.forEach((el) => el.classList.remove("is-live"));
+          else watch();
+        });
+
+        // Download label and the install command.
+        const isMac =
+          /Mac/i.test(navigator.platform || "") && !/iPhone|iPad/i.test(navigator.userAgent);
+        if (!isMac) {
+          for (const a of $$("[data-download]")) {
+            $("[data-download-label]", a).textContent = "Releases on GitHub";
+            $("[data-apple]", a)?.remove();
+          }
+        }
+        const copyBtn = $("[data-copy]");
+        copyBtn?.addEventListener("click", async () => {
+          const code = $("[data-cmd]");
+          try {
+            await navigator.clipboard.writeText(code.textContent);
+            copyBtn.textContent = "Copied";
+          } catch {
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            const sel = getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            copyBtn.textContent = "Selected";
+          }
+          setTimeout(() => (copyBtn.textContent = "Copy"), 1600);
+        });
+
+        // ── The mission ──────────────────────────────────────────
+        const hero = $(".hero");
+        const sea = $("[data-sea]");
+        const lane = $("[data-lane]");
+        const win = $("[data-win]");
+        const app = $("[data-app]");
+        const arcs = $("[data-arcs]");
+        const thread = $("[data-thread]");
+        const composer = $("[data-composer]");
+        const text = $("[data-composer-text]");
+        const send = $("[data-send]");
+        const crewCard = $("[data-crew-card]");
+        const pb = $("[data-pb]");
+        const resetBtn = $("[data-reset]");
+        const answerText = $("[data-answer-text]");
+        const boats = Object.fromEntries(
+          $$("[data-boat]", lane).map((el) => [el.dataset.boat, el]),
+        );
+        const markers = $$("[data-marker]", lane);
+        const CREW = ["builder", "reviewer", "sitter"];
+        const FIRST_MESSAGE = text.value;
+        const FIRST_THREAD = thread.innerHTML;
+        const FIRST_ANSWER = answerText.value;
+        const STEPS = [
+          "Build and test",
+          "Independent review",
+          "Watch CI, triage failures",
+          "Open the pull request and report",
+        ];
+        const agents = {
+          captain: { title: "Tide chart redesign", state: "settled" },
+          builder: { title: "Draw the chart", seat: "builder", state: "absent" },
+          reviewer: { title: "Review the diff", seat: "reviewer", state: "absent" },
+          sitter: { title: "Watch CI", seat: "sitter", state: "absent" },
+        };
+        let step = "idle";
+        let progress = 0;
+        let view = "thread";
+        let answered = "";
+        let timers = [];
+        const safe = (value) =>
+          value.replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+
+        const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+        function layout() {
+          const u =
+            parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--u")) || 1;
+          const width = sea.offsetWidth;
+          let right = width - 54;
+          if (!stackedQuery.matches)
+            right = (win.getBoundingClientRect().left - hero.getBoundingClientRect().left) / u - 44;
+          const left = 22;
+          const span = right - left;
+          const cw = boats.captain.offsetWidth || 112;
+          const bw = boats.builder.offsetWidth || 88;
+          const gap = Math.max(4, Math.min(18, (span * 0.58 - cw - 3 * bw) / 3));
+          const convoy = cw + 3 * (bw + gap);
+          const stride = Math.max(0, span - convoy) / 4;
+          const lead = left + convoy - cw + stride * progress;
+          boats.captain.style.setProperty("--x", `${lead}px`);
+          CREW.forEach((name, i) =>
+            boats[name].style.setProperty("--x", `${lead - (i + 1) * (bw + gap)}px`),
+          );
+          markers.forEach((m, i) =>
+            m.style.setProperty("--x", `${left + convoy + stride * (i + 1) + 6}px`),
+          );
+        }
+
+        function setBoat(name, state) {
+          agents[name].state = state;
+          boats[name].dataset.state = state;
+          for (const dot of $$(`[data-dot-for="${name}"]`)) dot.dataset.dot = state;
+          renderFleet();
+        }
+
+        function print(name, delay) {
+          const boat = boats[name];
+          setBoat(name, "running");
+          boat.style.animationDelay = `${delay}ms`;
+          boat.classList.add("is-printing");
+          boat.addEventListener("animationend", () => boat.classList.remove("is-printing"), {
+            once: true,
+          });
+        }
+
+        // Standing arcs in the prints below are drawn between the boats they join.
+        function drawLinks() {
+          for (const svg of $$("[data-links]")) {
+            const box = svg.getBoundingClientRect();
+            if (!box.width) continue;
+            const top = (id) => {
+              const r = $(`[data-id="${id}"]`, svg.parentElement).getBoundingClientRect();
+              return [r.left - box.left + r.width / 2, r.top - box.top + r.height * 0.22];
+            };
+            svg.replaceChildren(
+              ...svg.dataset.links.split(",").map((pair) => {
+                const [[ax, ay], [bx, by]] = pair.split(">").map(top);
+                const length = Math.hypot(bx - ax, by - ay) || 1;
+                let nx = (by - ay) / length;
+                let ny = (ax - bx) / length;
+                if (ny > 0) [nx, ny] = [-nx, -ny];
+                const lift = Math.min(90, length * 0.36);
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute(
+                  "d",
+                  `M${ax} ${ay} Q${(ax + bx) / 2 + nx * lift} ${(ay + by) / 2 + ny * lift} ${bx} ${by}`,
+                );
+                return path;
+              }),
+            );
+          }
+        }
+
+        // A message on the water: a dotted arc and a slip of paper that rides it.
+        const point = (el, fx = 0.5, fy = 0.25) => {
+          const r = el.getBoundingClientRect();
+          const h = hero.getBoundingClientRect();
+          return [r.left - h.left + r.width * fx, r.top - h.top + r.height * fy];
+        };
+        function fromWindow(control) {
+          const w = win.getBoundingClientRect();
+          const h = hero.getBoundingClientRect();
+          if (stackedQuery.matches) return [w.left - h.left + w.width * 0.5, w.top - h.top];
+          const c = control?.getBoundingClientRect();
+          const y = c && c.height ? c.top + c.height / 2 : w.top + w.height * 0.7;
+          return [w.left - h.left, Math.min(Math.max(y, w.top + 40), w.bottom - 40) - h.top];
+        }
+        function arc(a, b, delay = 0) {
+          later(() => {
+            const [ax, ay] = Array.isArray(a) ? a : point(boats[a]);
+            const [bx, by] = Array.isArray(b) ? b : point(boats[b]);
+            const lift = Math.min(150, Math.max(46, Math.hypot(bx - ax, by - ay) * 0.34));
+            const ns = "http://www.w3.org/2000/svg";
+            const path = document.createElementNS(ns, "path");
+            path.setAttribute(
+              "d",
+              `M${ax} ${ay} Q${(ax + bx) / 2} ${Math.min(ay, by) - lift} ${bx} ${by}`,
+            );
+            const slip = document.createElementNS(ns, "rect");
+            slip.setAttribute("width", 13);
+            slip.setAttribute("height", 9);
+            slip.setAttribute("rx", 1);
+            arcs.append(path, slip);
+            const length = path.getTotalLength();
+            const place = (t) => {
+              const p = path.getPointAtLength(length * t);
+              slip.setAttribute(
+                "transform",
+                `translate(${p.x - 6.5} ${p.y - 4.5}) rotate(${-14 + 28 * t} 6.5 4.5)`,
+              );
+            };
+            const done = () => {
+              path.style.opacity = 0;
+              slip.remove();
+              later(() => path.remove(), 600);
+            };
+            if (reduced.matches) {
+              place(1);
+              later(done, 1200);
+              return;
+            }
+            const t0 = performance.now();
+            const tick = (now) => {
+              if (!path.isConnected) return;
+              const t = Math.min(1, (now - t0) / 850);
+              place(t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+              if (t < 1) requestAnimationFrame(tick);
+              else later(done, 250);
+            };
+            requestAnimationFrame(tick);
+          }, delay);
+        }
+
+        // Thread rows.
+        function add(html) {
+          const t = document.createElement("template");
+          t.innerHTML = html.trim();
+          const el = t.content.firstElementChild;
+          thread.append(el);
+          thread.scrollTo({
+            top: thread.scrollHeight,
+            behavior: reduced.matches ? "auto" : "smooth",
+          });
+          return el;
+        }
+        const icon = (id, cls = "ico ico-35") =>
+          `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+        const user = (value) => (add(`<p class="bubble-a"></p>`).textContent = value);
+        const reply = (html) => add(`<p class="reply-a">${html}</p>`);
+        const notice = (id, value) => add(`<p class="notice-a">${icon(id)}${value}</p>`);
+        const a2a = (name, html) =>
+          add(
+            `<div class="a2a"><p class="a2a__from">${icon("i-bot")}<b>${name}</b></p><p class="bubble-a">${html}</p></div>`,
+          );
+        let typingEl = null;
+        const typing = (on) => {
+          typingEl?.remove();
+          typingEl = on
+            ? add(`<p class="typing" aria-label="The Captain is working"><i></i><i></i><i></i></p>`)
+            : null;
+        };
+
+        function hot(el) {
+          for (const h of $$("[data-hot]")) h.removeAttribute("data-hot");
+          el?.setAttribute("data-hot", "");
+        }
+        function coach(label, value) {
+          $("[data-coach-step]").textContent = label;
+          $("[data-coach-text]").textContent = value;
+        }
+
+        function setPlaybook(n) {
+          const done = n > STEPS.length;
+          $("[data-pb-now]").textContent = done
+            ? `Completed · ${STEPS.length} of ${STEPS.length}`
+            : `${n} of ${STEPS.length} · ${STEPS[n - 1]}`;
+          const state = (i) => (i + 1 < n ? "earlier" : i + 1 === n ? "current" : "");
+          $$("[data-pb-strip] i").forEach((seg, i) => (seg.dataset.s = state(i)));
+          $$("[data-pb-list] li").forEach((li, i) => (li.dataset.s = state(i)));
+          markers.forEach((m, i) => m.toggleAttribute("data-passed", i + 1 < n));
+          progress = Math.min(n, STEPS.length);
+          layout();
+        }
+
+        const STATUS = { running: "Working", waiting: "Waiting", settled: "Idle" };
+        function renderFleet() {
+          const rows = $("[data-fleet-rows]");
+          const row = (a, depth) =>
+            `<li><div class="fl__cols fl__row" style="--depth:${depth}"><span class="fl__name"><span class="truncate">${a.title}</span>${
+              a.seat
+                ? `<span class="badge-a badge-a--outline">${a.seat}</span>`
+                : agents.builder.state !== "absent" && agents.builder.state !== "proposed"
+                  ? icon("i-anchor")
+                  : ""
+            }</span><span class="fl__status" ${a.state === "waiting" ? 'style="color:var(--a-warning-fg)"' : ""}>${STATUS[a.state]}</span><span class="fl__r tnum">Owes 0 · Awaiting ${
+              a.state === "waiting" ? 1 : 0
+            }</span></div></li>`;
+          const crew = CREW.map((n) => agents[n]).filter(
+            (a) => a.state !== "absent" && a.state !== "proposed",
+          );
+          const working = crew.filter((a) => a.state === "running").length;
+          rows.innerHTML =
+            row(agents.captain, 0) +
+            (crew.length
+              ? `<li><div class="fl__crewhead"><b>Crew · Tide chart</b>${crew.length} seats · ${working ? `${working} working` : "idle"}</div></li>` +
+                crew.map((a) => row(a, 1)).join("")
+              : "");
+          const n = 1 + crew.length;
+          $("[data-fleet-count]").textContent = `${n} agent${n > 1 ? "s" : ""} across 1 project`;
+        }
+
+        function show(next) {
+          view = next;
+          for (const pane of $$("[data-view]", app)) pane.hidden = pane.dataset.view !== next;
+          for (const item of $$("[data-nav]", app)) {
+            if (item.dataset.nav === next) item.setAttribute("aria-current", "page");
+            else item.removeAttribute("aria-current");
+          }
+          if (next === "inbox" && step === "ask") {
+            step = "inbox";
+            hot($("[data-answer]"));
+            coach("4 of 6", "Answer it. Change the reply if you like.");
+          } else if (next === "thread" && step === "answered") {
+            wrapUp();
+          } else if (next === "fleet" && step === "done") {
+            step = "fin";
+            hot(resetBtn);
+            coach(
+              "Done",
+              "One Crew, one question for you, one pull request. Start over to play it again.",
+            );
+          }
+          if (next === "thread") thread.scrollTop = thread.scrollHeight;
+        }
+
+        function propose() {
+          step = "thinking";
+          hot(null);
+          resetBtn.hidden = false;
+          setBoat("captain", "running");
+          arc(fromWindow(send), "captain");
+          coach("1 of 6", "The Captain is working out who it needs.");
+          later(() => typing(true), 350);
+          later(() => {
+            typing(false);
+            reply(
+              "I've proposed a Crew of three: a Builder to draw the new chart, a Reviewer to check it, and a Sitter to watch CI. Approve the roster and I'll hand out the first assignments.",
+            );
+            crewCard.hidden = false;
+            CREW.forEach((n) => setBoat(n, "proposed"));
+            thread.scrollTop = thread.scrollHeight;
+            step = "proposal";
+            hot($("[data-crew-approve]"));
+            coach(
+              "2 of 6",
+              "The Captain proposes three seats, drawn on the water in outline. Approve the roster.",
+            );
+          }, 1500);
+        }
+
+        function approve() {
+          if (step !== "proposal") return;
+          step = "working";
+          crewCard.hidden = true;
+          hot(null);
+          notice("i-users", "Crew approved · 3 members");
+          CREW.forEach((n, i) => print(n, i * 140));
+          $("[data-kids]").hidden = false;
+          $("[data-captain-anchor]").hidden = false;
+          markers.forEach((m) => (m.hidden = false));
+          pb.hidden = false;
+          setPlaybook(1);
+          coach(
+            "3 of 6",
+            "The Crew is at work. Agents message each other directly, and nobody waits on you.",
+          );
+          later(() => {
+            notice("i-arrow-right", "Sent first assignments to Builder, Reviewer and Sitter");
+            CREW.forEach((n, i) => arc("captain", n, i * 220));
+          }, 800);
+          later(() => {
+            a2a(
+              "Builder",
+              "The chart is built on <code>tide-chart-redesign</code>. High and low water are labelled on the curve, and 14 tests pass. I've asked Reviewer for a pass.",
+            );
+            arc("builder", "captain");
+            arc("builder", "reviewer", 350);
+            setPlaybook(2);
+          }, 3800);
+          later(() => arc("reviewer", "builder"), 5600);
+          later(() => arc("builder", "reviewer"), 6500);
+          later(() => {
+            a2a(
+              "Reviewer",
+              "Review pass on <code>3f2c1a9</code>: keyboard access is good. One finding went straight to Builder. One question needs a person, so I've sent it to the Inbox.",
+            );
+            arc("reviewer", "captain");
+            setBoat("reviewer", "waiting");
+            $("[data-inbox-badge]").hidden = false;
+            $("[data-ask]").hidden = false;
+            $("[data-inbox-empty]").hidden = true;
+            $("[data-inbox-count]").textContent = "1 question open";
+            step = "ask";
+            if (view === "inbox") show("inbox");
+            else {
+              hot($('[data-nav="inbox"]'));
+              coach("3 of 6", "The Reviewer needs you: its pennant turned ochre. Open the Inbox.");
+            }
+          }, 7900);
+        }
+
+        function decline() {
+          if (step !== "proposal") return;
+          step = "declined";
+          crewCard.hidden = true;
+          CREW.forEach((n) => setBoat(n, "absent"));
+          setBoat("captain", "settled");
+          notice("i-users", "Crew Tide chart · roster declined");
+          reply("Understood, no Crew. Tell me what to change, or ask again and I'll propose one.");
+          text.value = "Propose the Crew again.";
+          syncSend();
+          hot(send);
+          coach("1 of 6", "Declined, so nothing launched. Ask again when you want the Crew.");
+        }
+
+        function answer() {
+          if (step !== "inbox" && step !== "ask") return;
+          if (!answerText.value.trim()) return answerText.focus();
+          step = "answered";
+          answered = answerText.value.trim().replace(/\s+/g, " ");
+          $("[data-ask]").hidden = true;
+          $("[data-inbox-shelf]").hidden = false;
+          $("[data-inbox-empty]").hidden = false;
+          $("[data-inbox-badge]").hidden = true;
+          $("[data-inbox-count]").textContent = "Nothing is waiting on you";
+          arc(fromWindow($("[data-inbox-shelf]")), "reviewer");
+          later(() => setBoat("reviewer", "running"), 700);
+          hot($('[data-nav="thread"]'));
+          coach(
+            "5 of 6",
+            "Delivered. The Reviewer is under way again. Go back to the Captain's thread.",
+          );
+        }
+
+        function wrapUp() {
+          step = "wrap";
+          hot(null);
+          coach("5 of 6", "The Playbook carries the Crew through review, CI and the pull request.");
+          later(() => {
+            const said = answered.length > 120 ? `${answered.slice(0, 117).trimEnd()}…` : answered;
+            a2a(
+              "Reviewer",
+              `I passed your answer to Builder: “${safe(said)}” Builder applied it and fixed the finding. The review is clean at <code>8be02d4</code>.`,
+            );
+            arc("reviewer", "captain");
+            setPlaybook(3);
+          }, 600);
+          later(() => {
+            a2a("Sitter", "CI is green on the branch. All 3 checks passed.");
+            arc("sitter", "captain");
+            setPlaybook(4);
+          }, 3200);
+          later(() => typing(true), 4700);
+          later(() => {
+            typing(false);
+            reply(
+              `The tide chart redesign is ready for you. <span class="pr-chip">${icon("i-pr")}Redraw the tide chart #18</span> The review is clean and CI is green. Merge it when you're happy.`,
+            );
+            setPlaybook(5);
+            ["captain", ...CREW].forEach((n) => setBoat(n, "settled"));
+            step = "done";
+            if (view === "fleet") show("fleet");
+            else {
+              hot($('[data-nav="fleet"]'));
+              coach(
+                "6 of 6",
+                "A pull request is open and the Crew has settled. Open Fleet to see every agent at a glance.",
+              );
+            }
+          }, 5900);
+        }
+
+        function reset() {
+          timers.forEach(clearTimeout);
+          timers = [];
+          arcs.replaceChildren();
+          thread.innerHTML = FIRST_THREAD;
+          typingEl = null;
+          text.value = FIRST_MESSAGE;
+          answerText.value = FIRST_ANSWER;
+          crewCard.hidden = true;
+          pb.hidden = true;
+          $("[data-kids]").hidden = true;
+          $("[data-captain-anchor]").hidden = true;
+          $("[data-inbox-badge]").hidden = true;
+          $("[data-ask]").hidden = true;
+          $("[data-inbox-shelf]").hidden = true;
+          $("[data-inbox-empty]").hidden = false;
+          $("[data-inbox-count]").textContent = "Nothing is waiting on you";
+          markers.forEach((m) => ((m.hidden = true), m.removeAttribute("data-passed")));
+          progress = 0;
+          step = "idle";
+          setBoat("captain", "settled");
+          CREW.forEach((n) => setBoat(n, "absent"));
+          layout();
+          show("thread");
+          syncSend();
+          resetBtn.hidden = true;
+          hot(send);
+          coach("Try it", "This window works like the app. Send the message to the Captain.");
+        }
+
+        const syncSend = () => (send.disabled = !text.value.trim());
+        text.addEventListener("input", syncSend);
+        text.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            composer.requestSubmit();
+          }
+        });
+        composer.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const value = text.value.trim();
+          if (!value) return;
+          text.value = "";
+          syncSend();
+          user(value);
+          if (step === "idle" || step === "declined") return propose();
+          later(() => typing(true), 300);
+          later(() => {
+            typing(false);
+            reply(
+              step === "proposal"
+                ? "Noted. I'll add that to the brief once you approve the roster."
+                : "Noted. I'll pass that on to the Crew.",
+            );
+          }, 1200);
+        });
+        $("[data-crew-approve]").addEventListener("click", approve);
+        $("[data-crew-decline]").addEventListener("click", decline);
+        $("[data-answer]").addEventListener("click", answer);
+        resetBtn.addEventListener("click", reset);
+        for (const item of $$("[data-nav]", app))
+          item.addEventListener("click", () => show(item.dataset.nav));
+        for (const [fold, body] of [
+          ["[data-crew-fold]", "[data-crew-content]"],
+          ["[data-pb-fold]", "[data-pb-list]"],
+        ]) {
+          $(fold).addEventListener("click", (e) => {
+            const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
+            e.currentTarget.setAttribute("aria-expanded", String(open));
+            $(body).hidden = !open;
+          });
+        }
+
+        // First layout without the sailing transition, then again whenever the stage changes size.
+        const settle = () => {
+          for (const b of Object.values(boats)) b.style.transitionDuration = "0s";
+          layout();
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+              Object.values(boats).forEach((b) => (b.style.transitionDuration = "")),
+            ),
+          );
+        };
+        const fit = () => {
+          layout();
+          drawLinks();
+        };
+        settle();
+        drawLinks();
+        renderFleet();
+        let frame = 0;
+        new ResizeObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(fit);
+        }).observe(hero);
+        document.fonts?.ready.then(fit);
+      })();
+    </script>
+  </body>
+</html>

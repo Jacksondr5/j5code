@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>J5 Code home page concepts</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1420;
+        --fg: #e8eef2;
+        --muted: #9fb0bd;
+        --line: rgba(232, 238, 242, 0.16);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.55 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        padding: 56px max(20px, env(safe-area-inset-right, 0px)) 80px
+          max(20px, env(safe-area-inset-left, 0px));
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: clamp(28px, 5vw, 40px);
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        font-weight: 600;
+      }
+      .lede {
+        margin-top: 14px;
+        color: var(--muted);
+        max-width: 60ch;
+      }
+      ol {
+        list-style: none;
+        padding: 0;
+        margin-top: 40px;
+        border-top: 1px solid var(--line);
+      }
+      li a {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        gap: 20px;
+        align-items: center;
+        padding: 22px 0;
+        border-bottom: 1px solid var(--line);
+        color: inherit;
+        text-decoration: none;
+      }
+      li a:hover h2,
+      li a:focus-visible h2 {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      li a:focus-visible {
+        outline: 2px solid var(--fg);
+        outline-offset: 4px;
+      }
+      .swatch {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        height: 64px;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      h2 {
+        font-size: 20px;
+        font-weight: 600;
+      }
+      p {
+        color: var(--muted);
+        font-size: 15px;
+        max-width: 62ch;
+      }
+      p + p {
+        margin-top: 4px;
+      }
+      @media (max-width: 520px) {
+        li a {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .swatch {
+          height: 28px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Home page concepts</h1>
+      <p class="lede">
+        Four directions for j5.codes. Each keeps the boats and the content of today's page, and each
+        lets a visitor try the app in a different way. These are sketches to choose between, not
+        finished pages.
+      </p>
+      <ol>
+        <li>
+          <a href="/concepts/a-woodblock/">
+            <span class="swatch" aria-hidden="true">
+              <span style="background: #0f1d44"></span><span style="background: #2f5597"></span
+              ><span style="background: #efe6d2"></span><span style="background: #d9472b"></span>
+            </span>
+            <span>
+              <h2>A. Woodblock</h2>
+              <p>A printed indigo sea with origami boats.</p>
+              <p>
+                Try it: one guided mission in a working J5 Code window, acted out on the water
+                beside it.
+              </p>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/concepts/b-sea-chart/">
+            <span class="swatch" aria-hidden="true">
+              <span style="background: #f4f8fa"></span><span style="background: #cfe3ef"></span
+              ><span style="background: #eddfae"></span><span style="background: #b0127a"></span>
+            </span>
+            <span>
+              <h2>B. Sea chart</h2>
+              <p>The whole page is one hydrographic chart.</p>
+              <p>
+                Try it: you are harbor master of a living fleet. Open boats, answer the Inbox,
+                launch a Crew.
+              </p>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/concepts/c-signal-flags/">
+            <span class="swatch" aria-hidden="true">
+              <span style="background: #ffffff"></span><span style="background: #0033a8"></span
+              ><span style="background: #ffd100"></span><span style="background: #e4002b"></span>
+            </span>
+            <span>
+              <h2>C. Signal flags</h2>
+              <p>A loud regatta poster where boats talk in real signal flags.</p>
+              <p>Try it: every feature is a small toy with its own piece of the app.</p>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/concepts/d-first-light/">
+            <span class="swatch" aria-hidden="true">
+              <span style="background: #141a45"></span><span style="background: #3b4fa0"></span
+              ><span style="background: #ffb49a"></span><span style="background: #ffe6a8"></span>
+            </span>
+            <span>
+              <h2>D. First light</h2>
+              <p>A 3D sea you scroll across, from a night harbor to sunrise.</p>
+              <p>
+                Try it: approve a Crew and watch it cast off, then click any boat along the way.
+              </p>
+            </span>
+          </a>
+        </li>
+      </ol>
+    </main>
+  </body>
+</html>

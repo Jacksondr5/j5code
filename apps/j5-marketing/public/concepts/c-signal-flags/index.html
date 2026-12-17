@@ -1,0 +1,5115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>J5 Code signal flags</title>
+    <style>
+      :root {
+        color-scheme: light;
+        padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+      }
+      body {
+        margin: 0;
+        font:
+          14px system-ui,
+          sans-serif;
+      }
+      img {
+        max-width: 100%;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap"
+    />
+    <style>
+      /* Layout: a regatta poster. Full-bleed fields of flag color butt against each other on a 12-column
+   grid, type runs wide and heavy, and the app's own UI is pinned on as hard-shadowed sheets. */
+      :root {
+        color-scheme: light;
+        --red: #e4002b;
+        --yellow: #ffd100;
+        --blue: #0038a8;
+        --black: #000;
+        --white: #fff;
+        --font: "Archivo", "Arial Black", "Helvetica Neue", Arial, sans-serif;
+        --gutter: clamp(16px, 3.4vw, 48px);
+        --snap: cubic-bezier(0.2, 1.3, 0.4, 1);
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--white);
+        color: var(--black);
+        font-family: var(--font);
+        font-size: 1.0625rem;
+        line-height: 1.5;
+        font-weight: 450;
+        font-stretch: 100%;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      p,
+      ul,
+      ol,
+      dl,
+      dd,
+      figure {
+        margin: 0;
+      }
+      ul,
+      ol {
+        padding: 0;
+        list-style: none;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      a {
+        color: inherit;
+      }
+      svg {
+        display: block;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 1440px;
+        margin-inline: auto;
+        padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+        padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
+      }
+
+      /* Fields: each sets its ink, its paper and the color of the ring that points at what to try. */
+      .field {
+        position: relative;
+        --ink: var(--black);
+        --paper: var(--white);
+        --hot: var(--red);
+        background: var(--paper);
+        color: var(--ink);
+      }
+      .f-blue {
+        --ink: var(--white);
+        --paper: var(--blue);
+        --hot: var(--yellow);
+      }
+      .f-yellow {
+        --paper: var(--yellow);
+        --hot: var(--red);
+      }
+      .f-red {
+        --ink: var(--white);
+        --paper: var(--red);
+        --hot: var(--yellow);
+      }
+      .f-black {
+        --ink: var(--white);
+        --paper: var(--black);
+        --hot: var(--yellow);
+      }
+
+      /* Type: one grotesque at its extremes. */
+      .mega,
+      .big,
+      .mid {
+        font-weight: 900;
+        font-stretch: 125%;
+        letter-spacing: -0.03em;
+        line-height: 0.9;
+        text-wrap: balance;
+      }
+      .mega {
+        font-size: clamp(3.1rem, 7.6vw, 7rem);
+      }
+      .big {
+        font-size: clamp(2.4rem, 5.4vw, 5rem);
+      }
+      .mid {
+        font-size: clamp(1.6rem, 2.6vw, 2.25rem);
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .lede {
+        font-size: clamp(1.125rem, 1.5vw, 1.3125rem);
+        line-height: 1.42;
+        font-weight: 500;
+        max-width: 34em;
+      }
+      .cond {
+        font-stretch: 78%;
+        font-weight: 700;
+        font-size: 0.9375rem;
+        line-height: 1.3;
+        letter-spacing: 0.005em;
+      }
+      .small {
+        font-size: 0.9375rem;
+        line-height: 1.45;
+      }
+      .link {
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+        font-weight: 700;
+      }
+      .link:hover {
+        text-decoration-thickness: 4px;
+      }
+      :focus-visible {
+        outline: 4px solid var(--hot, var(--red));
+        outline-offset: 3px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 56px;
+        padding: 0 26px;
+        border: 3px solid var(--ink);
+        background: var(--ink);
+        color: var(--paper);
+        font-weight: 800;
+        font-stretch: 112%;
+        font-size: 1rem;
+        text-decoration: none;
+        transition:
+          transform 0.12s var(--snap),
+          box-shadow 0.12s var(--snap);
+      }
+      .btn:hover {
+        transform: translate(-3px, -3px);
+        box-shadow: 6px 6px 0 var(--btn-shadow, var(--blue));
+      }
+      .btn:active {
+        transform: none;
+        box-shadow: none;
+      }
+      .btn--ghost {
+        background: transparent;
+        color: var(--ink);
+      }
+      .btn svg {
+        width: 18px;
+        height: 18px;
+      }
+      .reset {
+        padding: 6px 0;
+        border: 0;
+        background: none;
+        font-weight: 800;
+        font-stretch: 100%;
+        font-size: 0.9375rem;
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+      }
+      .reset:hover {
+        text-decoration-thickness: 4px;
+      }
+
+      /* ── Flags, pennants, boats ─────────────────────────────── */
+      .flag {
+        display: inline-block;
+        vertical-align: middle;
+        flex: none;
+        overflow: visible;
+      }
+      .flag .edge,
+      .boat .edge {
+        fill: none;
+        stroke: var(--black);
+        stroke-width: 3;
+        stroke-linejoin: miter;
+      }
+      .sea {
+        position: relative;
+        height: var(--h, 280px);
+        --water: 96px;
+        background: var(--sky, transparent);
+        overflow: hidden;
+      }
+      .sea__water {
+        position: absolute;
+        inset: auto 0 0 0;
+        height: var(--water);
+        background: var(--blue);
+      }
+      .sea__wave {
+        position: absolute;
+        z-index: 2;
+        left: 0;
+        right: 0;
+        bottom: calc(var(--water) - 14px);
+        height: 26px;
+        background:
+          conic-gradient(from 135deg at 50% 0, var(--blue) 90deg, transparent 0) 0 0 / 24px 12px
+            repeat-x,
+          linear-gradient(var(--blue), var(--blue)) 0 12px / 100% 14px no-repeat;
+        pointer-events: none;
+      }
+      .sea__row {
+        position: absolute;
+        z-index: 1;
+        left: 0;
+        right: 0;
+        bottom: calc(var(--water) - 10px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-around;
+      }
+      .boat {
+        position: relative;
+        flex: none;
+        width: var(--bw, 96px);
+        margin-bottom: calc(10px - var(--bw, 96px) * 0.085);
+        padding: 0;
+        border: 0;
+        background: none;
+        text-align: center;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .boat > svg {
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .boat .hull,
+      .boat .mast {
+        fill: var(--black);
+      }
+      .boat .band {
+        fill: var(--white);
+      }
+      .boat .pen {
+        transition: transform 0.26s var(--snap);
+      }
+      .boat .pen polygon {
+        stroke: var(--black);
+        stroke-width: 3;
+        stroke-linejoin: miter;
+        fill: var(--blue);
+      }
+      .boat[data-state="wait"] .pen polygon {
+        fill: var(--yellow);
+      }
+      .boat[data-state="alarm"] .pen polygon {
+        fill: var(--red);
+      }
+      .boat[data-state="idle"] .pen polygon {
+        fill: var(--white);
+      }
+      .boat.lower .pen {
+        transform: translateY(46px);
+      }
+      .boat .sail {
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        transition: transform 0.26s cubic-bezier(0.3, 0, 0.2, 1);
+      }
+      .boat.strike .sail {
+        transform: scaleY(0.07);
+      }
+      .boat.strike .pen {
+        opacity: 0;
+      }
+      .boat .rig {
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+      }
+      .boat.heel .rig {
+        animation: heel 0.5s var(--snap);
+      }
+      .boat.plain .sail .ink,
+      .boat.plain .sail .edge {
+        fill: var(--white);
+      }
+      .boat.plain .pen {
+        opacity: 0;
+      }
+      @keyframes heel {
+        0% {
+          rotate: 0deg;
+        }
+        30% {
+          rotate: -11deg;
+        }
+        65% {
+          rotate: 6deg;
+        }
+        100% {
+          rotate: 0deg;
+        }
+      }
+      .boat__name {
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        translate: -50% 12px;
+        color: var(--white);
+        white-space: nowrap;
+      }
+      /* A small hoist beside the mast: the signal a boat is making. */
+      .boat__hoist {
+        position: absolute;
+        left: -2%;
+        top: 4%;
+        width: 34%;
+        transform: translateY(170%);
+        opacity: 0;
+        transition:
+          transform 0.3s var(--snap),
+          opacity 0.1s linear;
+      }
+      .boat__hoist.up {
+        transform: none;
+        opacity: 1;
+      }
+      .boat__hoist .flag {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .boat__hoist .flag--pennant {
+        width: 150%;
+      }
+      button.boat[aria-pressed="true"]::after {
+        content: "";
+        position: absolute;
+        left: 8%;
+        right: 8%;
+        bottom: -9px;
+        z-index: 3;
+        height: 6px;
+        background: var(--hot);
+      }
+      .sea.live .boat > svg {
+        animation: bob 3.4s ease-in-out infinite;
+        animation-delay: var(--d, 0s);
+      }
+      .sea.live .sea__wave {
+        animation: ripple 1.6s steps(4) infinite;
+      }
+      @keyframes bob {
+        0%,
+        100% {
+          transform: translateY(0) rotate(-1deg);
+        }
+        50% {
+          transform: translateY(3px) rotate(1.2deg);
+        }
+      }
+      @keyframes ripple {
+        to {
+          background-position:
+            24px 0,
+            0 12px;
+        }
+      }
+      .tok {
+        position: absolute;
+        z-index: 4;
+        left: 0;
+        top: 0;
+        width: 30px;
+        pointer-events: none;
+      }
+      .dock {
+        position: absolute;
+        z-index: 1;
+        bottom: calc(var(--water) - 4px);
+        height: 30px;
+        background: var(--black);
+      }
+      .dock::before,
+      .dock::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        width: 10px;
+        height: 60px;
+        background: var(--black);
+      }
+      .dock::before {
+        left: 14%;
+      }
+      .dock::after {
+        right: 14%;
+      }
+      .person {
+        position: absolute;
+        z-index: 1;
+        width: clamp(44px, 6vw, 84px);
+      }
+
+      /* What the page asks you to try wears a ring until you have used it. */
+      [data-hot] {
+        box-shadow:
+          0 0 0 3px var(--ring-gap, var(--white)),
+          0 0 0 7px var(--hot);
+      }
+      .boat[data-hot] {
+        box-shadow: none;
+      }
+      .boat[data-hot]::before {
+        content: "";
+        position: absolute;
+        inset: -8px -6px -14px;
+        border: 4px solid var(--hot);
+      }
+      .seen [data-hot]:not(.boat) {
+        animation: ping 1s ease-out 0.5s 2;
+      }
+      @keyframes ping {
+        from {
+          box-shadow:
+            0 0 0 3px var(--ring-gap, var(--white)),
+            0 0 0 7px var(--hot),
+            0 0 0 7px var(--hot);
+        }
+        to {
+          box-shadow:
+            0 0 0 3px var(--ring-gap, var(--white)),
+            0 0 0 7px var(--hot),
+            0 0 0 20px transparent;
+        }
+      }
+
+      /* ── The app's own look (measured from the app's tokens and components) ─── */
+      .app {
+        --a-bg: oklch(99.2% 0 0);
+        --a-fg: oklch(21% 0.006 285.885);
+        --a-card: #fff;
+        --a-muted: oklch(98.5% 0 0);
+        --a-muted-fg: oklch(55.2% 0.016 285.938);
+        --a-accent: oklch(96.7% 0.001 286.375);
+        --a-border: oklch(92% 0.004 286.32);
+        --a-input: oklch(87.1% 0.006 286.286);
+        --a-control: #fff;
+        --a-primary: oklch(0.488 0.217 264);
+        --a-message: color-mix(in srgb, oklch(92% 0.004 286.32) 55%, oklch(96.7% 0.001 286.375));
+        --a-destructive-text: oklch(50.5% 0.213 27.518);
+        --a-success-fg: oklch(50.8% 0.118 165.612);
+        --a-warning-fg: oklch(55.5% 0.163 48.998);
+        --a-warning: oklch(76.9% 0.188 70.08);
+        --a-open: oklch(59.6% 0.145 163.225);
+        --a-favicon-bg: oklch(94% 0.04 300);
+        --a-favicon-fg: oklch(48% 0.2 300);
+        --a-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+        --a-font:
+          -apple-system, BlinkMacSystemFont, "Inter Variable", "Inter", "Segoe UI", system-ui,
+          sans-serif;
+        --ring-gap: var(--a-bg);
+        font-family: var(--a-font);
+        font-stretch: 100%;
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 1.43;
+        letter-spacing: 0;
+        color: var(--a-fg);
+        background: var(--a-bg);
+        text-align: left;
+      }
+      .app :focus-visible {
+        outline: 2px solid var(--a-primary);
+        outline-offset: -2px;
+        border-radius: 8px;
+      }
+      .app .btn-a--primary:focus-visible,
+      .app .crewp__approve:focus-visible {
+        outline-offset: 2px;
+      }
+      /* A sheet of the app pinned to the poster: the app's window inside the poster's own hard edge. */
+      .sheet {
+        position: relative;
+        border: 3px solid var(--black);
+        border-radius: 14px;
+        box-shadow: 12px 12px 0 var(--sheet-shadow, var(--black));
+      }
+      .f-black .sheet {
+        --sheet-shadow: var(--yellow);
+      }
+      .f-blue .sheet {
+        --sheet-shadow: var(--black);
+      }
+      .sheet > :first-child {
+        border-radius: 11px 11px 0 0;
+      }
+      .sheet > :last-child {
+        border-radius: 0 0 11px 11px;
+      }
+      .sheet > :only-child {
+        border-radius: 11px;
+      }
+      .app .ico {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .app .ico--mark {
+        stroke: none;
+      }
+      .app .ico-3 {
+        width: 12px;
+        height: 12px;
+      }
+      .app .ico-35 {
+        width: 14px;
+        height: 14px;
+      }
+      .app .t-muted {
+        color: var(--a-muted-fg);
+      }
+      .app .tnum {
+        font-variant-numeric: tabular-nums;
+      }
+      .app .truncate {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .app .btn-a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 11px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: none;
+        font: 500 14px/1 var(--a-font);
+        color: var(--a-fg);
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s ease,
+          scale 0.15s ease;
+      }
+      .app .btn-a:active {
+        scale: 0.97;
+      }
+      .app .btn-a .ico {
+        color: var(--a-muted-fg);
+        margin: 0 -2px;
+      }
+      .app .btn-a--outline {
+        border-color: var(--a-input);
+        background: var(--a-control);
+        box-shadow: var(--a-shadow);
+      }
+      .app .btn-a--outline:hover,
+      .app .btn-a--ghost:hover {
+        background: var(--a-accent);
+      }
+      .app .btn-a--primary {
+        border-color: var(--a-primary);
+        background: var(--a-primary);
+        color: #fff;
+        box-shadow: 0 1px 2px color-mix(in srgb, var(--a-primary) 24%, transparent);
+      }
+      .app .btn-a--primary:hover {
+        background: color-mix(in srgb, var(--a-primary) 90%, transparent);
+      }
+      .app .btn-a--xs {
+        height: 24px;
+        padding: 0 7px;
+        gap: 4px;
+        font-size: 12px;
+      }
+      .app .btn-a--sm {
+        height: 28px;
+        padding: 0 9px;
+        gap: 6px;
+      }
+      .app .btn-a--icon-xs {
+        width: 24px;
+        height: 24px;
+        padding: 0;
+      }
+      .app .btn-a--icon-xs .ico {
+        width: 14px;
+        height: 14px;
+      }
+      .app .btn-a:disabled {
+        opacity: 0.64;
+        cursor: default;
+      }
+      .app .badge-a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        height: 18px;
+        min-width: 18px;
+        padding: 0 4px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        background: var(--a-accent);
+        color: var(--a-fg);
+      }
+      .app .badge-a--sm {
+        height: 16px;
+        font-size: 10px;
+        padding: 0 3px;
+      }
+      .app .badge-a--warning {
+        background: color-mix(in srgb, var(--a-warning) 8%, transparent);
+        color: var(--a-warning-fg);
+      }
+      .app .badge-a--success {
+        background: color-mix(in srgb, var(--a-open) 8%, transparent);
+        color: var(--a-success-fg);
+      }
+      .app .badge-a--outline {
+        border: 1px solid var(--a-input);
+        background: var(--a-control);
+        padding: 0 5px;
+      }
+      .app .topbar-a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 52px;
+        padding: 0 20px;
+        font-size: 14px;
+        font-weight: 500;
+        border-bottom: 1px solid var(--a-border);
+      }
+      .app .topbar-a span {
+        font-weight: 400;
+        font-size: 12px;
+      }
+      .app .bubble-a {
+        align-self: flex-end;
+        max-width: 80%;
+        padding: 12px;
+        border-radius: 16px;
+        background: var(--a-message);
+        font-size: 14px;
+        line-height: 1.625;
+        overflow-wrap: anywhere;
+      }
+      .app .reply-a {
+        padding: 2px 4px;
+        font-size: 14px;
+        line-height: 1.625;
+        color: color-mix(in srgb, var(--a-fg) 90%, transparent);
+      }
+      .app .notice-a {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 4px;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .app .author-a {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        align-self: flex-end;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+        margin-bottom: -8px;
+      }
+      .app .author-a b {
+        font-weight: 500;
+        color: var(--a-fg);
+      }
+      .app .in {
+        animation: a-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+      @keyframes a-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+
+      /* A thread: the timeline, then what is docked above the composer, then the composer. */
+      .thread {
+        display: flex;
+        flex-direction: column;
+      }
+      .thread__log {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        justify-content: flex-end;
+        gap: 14px;
+        padding: 20px 22px 18px;
+      }
+      .thread__dock {
+        padding: 0 14px 14px;
+      }
+      .crewp__card {
+        position: relative;
+        margin: 0 22px -17px;
+        padding: 5px 4px 22px;
+        border: 1px solid rgb(0 0 0 / 8%);
+        border-radius: 16px 16px 0 0;
+        background: color-mix(in srgb, var(--a-card) 80%, transparent);
+        box-shadow: var(--a-shadow);
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .crewp__card--alone {
+        margin: 0;
+        padding-bottom: 5px;
+        border-radius: 16px;
+        background: var(--a-card);
+      }
+      .crewp__header {
+        display: grid;
+        grid-template-columns: 24px minmax(0, 1fr) auto 24px;
+        align-items: center;
+        gap: 4px;
+        min-height: 24px;
+      }
+      .crewp__header > .ico {
+        justify-self: center;
+      }
+      .crewp__count {
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .crewp__content {
+        padding: 4px 12px 12px;
+      }
+      .crewp__brief {
+        margin-bottom: 12px;
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--a-muted-fg);
+      }
+      .crewp__members {
+        border-block: 1px solid color-mix(in srgb, var(--a-border) 70%, transparent);
+      }
+      .crewp__members li {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px 0;
+      }
+      .crewp__members li + li {
+        border-top: 1px solid var(--a-border);
+      }
+      .crewp__mark {
+        padding-top: 2px;
+      }
+      .crewp__mark .ico {
+        width: 24px;
+        height: 24px;
+      }
+      .crewp__who {
+        flex: 1;
+        min-width: 0;
+      }
+      .crewp__line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 8px;
+      }
+      .crewp__line b {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+      }
+      .crewp__reason {
+        margin-top: 2px;
+        color: var(--a-muted-fg);
+      }
+      .crewp__tools {
+        display: flex;
+        flex-shrink: 0;
+        gap: 4px;
+      }
+      .crewp__footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .crewp__approve {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--a-fg);
+        border-radius: 6px;
+        background: var(--a-fg);
+        font: 500 12px/1 var(--a-font);
+        color: var(--a-bg);
+        cursor: pointer;
+      }
+      .crewp__approve:hover {
+        background: color-mix(in srgb, var(--a-fg) 90%, transparent);
+      }
+      .composer-a {
+        position: relative;
+        z-index: 1;
+        border: 1px solid rgb(0 0 0 / 8%);
+        border-radius: 16px;
+        background: var(--a-card);
+        box-shadow: var(--a-shadow);
+      }
+      .composer-a textarea {
+        display: block;
+        width: 100%;
+        min-height: 54px;
+        padding: 16px 16px 8px;
+        border: 0;
+        background: none;
+        resize: none;
+        font: 400 14px/1.625 var(--a-font);
+        color: var(--a-fg);
+        outline: none;
+      }
+      .composer-a textarea::placeholder {
+        color: var(--a-muted-fg);
+      }
+      .composer-a:focus-within {
+        border-color: color-mix(in srgb, var(--a-primary) 50%, transparent);
+      }
+      .composer-a__controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px 8px;
+      }
+      .composer-a__attach {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        color: var(--a-muted-fg);
+      }
+      .composer-a__model {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        margin-left: auto;
+        padding: 0 8px;
+        font-size: 14px;
+        font-weight: 500;
+        color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+      }
+      .composer-a__send {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 0;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--a-fg) 12%, transparent);
+        color: var(--a-muted-fg);
+      }
+      .composer-a__send:not(:disabled) {
+        background: var(--a-primary);
+        color: #fff;
+      }
+      .app .composer-a__send:focus-visible {
+        border-radius: 999px;
+        outline-offset: 2px;
+      }
+      .goals {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .goals p {
+        font-size: 12px;
+        color: var(--a-muted-fg);
+        padding: 0 4px;
+      }
+
+      /* ui/select popup, used for one seat's model. */
+      .pick__popup {
+        position: absolute;
+        z-index: 6;
+        top: 40px;
+        right: 0;
+        width: max-content;
+        min-width: 190px;
+        padding: 4px;
+        border: 1px solid var(--a-border);
+        border-radius: 10px;
+        background: var(--a-card);
+        box-shadow: 0 12px 32px -12px rgb(0 0 0 / 30%);
+      }
+      .option-a {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 28px;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        font: 400 14px/1.2 var(--a-font);
+        color: var(--a-fg);
+        text-align: left;
+      }
+      .option-a:hover {
+        background: var(--a-accent);
+      }
+      .option-a[aria-selected="true"] {
+        background: color-mix(in srgb, var(--a-fg) 8%, transparent);
+      }
+      .option-a .ico {
+        width: 14px;
+        height: 14px;
+      }
+
+      /* settings/SettingsGroup rows, for the persona library and the link between machines. */
+      .settings-a {
+        border: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+        border-radius: 12px;
+        background: var(--a-card);
+        box-shadow: var(--a-shadow);
+      }
+      .settings-a__row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+      }
+      .settings-a__row + .settings-a__row {
+        border-top: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+      }
+      .settings-a__title {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 20px;
+      }
+      .settings-a__desc {
+        margin-top: 4px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--a-muted-fg);
+      }
+      .settings-a__status {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .pane {
+        padding: 16px;
+      }
+      .pane__label {
+        margin: 0 4px 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .ledger {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 92px;
+        padding: 14px 4px 2px;
+      }
+      .ledger li {
+        display: grid;
+        grid-template-columns: 14px minmax(0, 1fr);
+        gap: 8px;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .ledger li .ico {
+        width: 14px;
+        height: 14px;
+        margin-top: 2px;
+        color: var(--a-muted-fg);
+      }
+      .ledger b {
+        font-weight: 500;
+      }
+      .ledger .where {
+        color: var(--a-muted-fg);
+      }
+      .ledger__empty {
+        font-size: 13px;
+        color: var(--a-muted-fg);
+        padding: 14px 4px 2px;
+        min-height: 92px;
+      }
+
+      /* PlaybookStages: the banner over the composer, with PlaybookStepStrip. */
+      .pb {
+        padding: 12px 14px 10px;
+      }
+      .pb__head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .pb__head b {
+        font-weight: 500;
+        color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+      }
+      .pb__strip {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 1px;
+        margin: 8px 0 6px;
+      }
+      .pb__strip span {
+        display: block;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--a-accent);
+        transition: background-color 0.2s ease;
+      }
+      .pb__strip span[data-s="earlier"] {
+        background: color-mix(in srgb, var(--a-primary) 35%, transparent);
+      }
+      .pb__strip span[data-s="current"] {
+        background: var(--a-primary);
+      }
+      .pb__list li {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 4px;
+        border-radius: 6px;
+        font-size: 13px;
+        color: var(--a-muted-fg);
+      }
+      .pb__list li[aria-current="step"] {
+        background: var(--a-accent);
+        color: var(--a-fg);
+        font-weight: 500;
+      }
+      .pb__list .dot {
+        width: 14px;
+        height: 14px;
+        border: 1.5px solid var(--a-input);
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+      }
+      .pb__list li[data-s="earlier"] .dot {
+        border-color: var(--a-open);
+        background: var(--a-open);
+        color: #fff;
+      }
+      .pb__list li[data-s="current"] .dot {
+        border-color: var(--a-primary);
+      }
+      .pb__list li[data-s="current"] .dot::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--a-primary);
+      }
+      .pb__list .dot .ico {
+        width: 9px;
+        height: 9px;
+        stroke-width: 3.5;
+      }
+      .pb__list .who {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--a-muted-fg);
+      }
+
+      /* HumanInboxPage */
+      .inbox__main {
+        padding: 8px 22px 20px;
+      }
+      .inbox__head {
+        padding: 14px 0 16px;
+        border-bottom: 1px solid var(--a-border);
+      }
+      .inbox__title {
+        font: 600 24px/1.33 var(--a-font);
+        letter-spacing: -0.025em;
+      }
+      .inbox__count {
+        margin-top: 4px;
+        font-size: 14px;
+        color: var(--a-muted-fg);
+      }
+      .inbox__list > li + li {
+        border-top: 1px solid color-mix(in srgb, var(--a-border) 70%, transparent);
+      }
+      .inbox__summary {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        width: 100%;
+        padding: 14px 4px;
+        border: 0;
+        background: none;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+      }
+      .inbox__summary .ico {
+        margin-top: 4px;
+        color: var(--a-muted-fg);
+        transition: rotate 0.15s ease;
+      }
+      .inbox__summary[aria-expanded="true"] .ico {
+        rotate: 90deg;
+      }
+      .inbox__badge {
+        margin-top: 2px;
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+      }
+      .inbox__lines {
+        display: block;
+        min-width: 0;
+        flex: 1;
+      }
+      .inbox__from {
+        display: block;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .inbox__from b {
+        font-weight: 500;
+        color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+      }
+      .inbox__ask {
+        display: block;
+        margin-top: 4px;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.375;
+      }
+      .inbox__body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px 4px 18px 0;
+        margin-left: 58px;
+        border-top: 1px solid color-mix(in srgb, var(--a-border) 50%, transparent);
+      }
+      .inbox__message {
+        font-size: 14px;
+        line-height: 1.625;
+        color: color-mix(in srgb, var(--a-fg) 90%, transparent);
+      }
+      .inbox__reply {
+        width: 100%;
+        min-height: 68px;
+        padding: 8px 11px;
+        border: 1px solid var(--a-input);
+        border-radius: 8px;
+        background: var(--a-control);
+        box-shadow: var(--a-shadow);
+        font: 400 14px/1.5 var(--a-font);
+        color: var(--a-fg);
+        resize: none;
+      }
+      .app .inbox__reply:focus-visible {
+        outline: 2px solid var(--a-primary);
+        outline-offset: -1px;
+      }
+      .inbox__actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+      .inbox__empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 40px 16px;
+        text-align: center;
+      }
+      .inbox__empty-mark {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--a-open) 10%, transparent);
+        color: var(--a-success-fg);
+      }
+      .inbox__empty-mark .ico {
+        width: 20px;
+        height: 20px;
+      }
+      .inbox__empty-title {
+        margin-top: 16px;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .inbox__empty-text {
+        max-width: 384px;
+        margin-top: 4px;
+        font-size: 14px;
+        line-height: 1.625;
+        color: var(--a-muted-fg);
+      }
+      .inbox__shelf {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-top: 14px;
+        border-top: 1px solid var(--a-border);
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .inbox__shelf .ico {
+        color: var(--a-open);
+      }
+
+      /* FleetPage */
+      .fl__main {
+        padding: 20px 22px 22px;
+      }
+      .fl__title {
+        font: 600 24px/32px var(--a-font);
+        letter-spacing: -0.015em;
+      }
+      .fl__sub {
+        margin-top: 4px;
+        font-size: 14px;
+        color: var(--a-muted-fg);
+      }
+      .fl__readout {
+        margin: 12px 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--a-border);
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .fl__table {
+        overflow-x: auto;
+        border: 1px solid var(--a-border);
+        border-radius: 8px;
+      }
+      .fl__grid {
+        min-width: 600px;
+      }
+      .fl__cols {
+        display: grid;
+        grid-template-columns: minmax(200px, 1fr) 96px 150px 190px;
+        align-items: center;
+        gap: 12px;
+      }
+      .fl__colhead {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--a-border);
+        background: color-mix(in srgb, var(--a-muted) 40%, transparent);
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--a-muted-fg);
+      }
+      .fl__r {
+        text-align: right;
+      }
+      .fl__rows > li + li {
+        border-top: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+      }
+      .fl__row {
+        padding: 8px 12px;
+        padding-inline-start: calc(12px + var(--depth, 0) * 20px);
+        font-size: 14px;
+        transition: opacity 0.15s ease;
+      }
+      .fl__rows > li[data-off] {
+        display: none;
+      }
+      .fl__name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .fl__name .badge-a {
+        flex-shrink: 0;
+      }
+      .fl__anchor {
+        display: inline-flex;
+        color: var(--a-muted-fg);
+      }
+      .fl__cell {
+        font-size: 14px;
+      }
+      .fl__crewhead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px 8px 32px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .fl__crewhead span {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--a-muted-fg);
+      }
+      .fl__none {
+        padding: 18px 12px;
+        font-size: 14px;
+        color: var(--a-muted-fg);
+      }
+      .s-fail {
+        color: var(--a-destructive-text);
+      }
+      .s-warn {
+        color: var(--a-warning-fg);
+      }
+
+      /* ── Masthead ───────────────────────────────────────────── */
+      .mast {
+        border-bottom: 4px solid var(--black);
+        background: var(--white);
+      }
+      .mast__in {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        min-height: 72px;
+      }
+      .mast__brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-decoration: none;
+        font-weight: 900;
+        font-stretch: 125%;
+        font-size: 1.375rem;
+        letter-spacing: -0.02em;
+      }
+      .mast__hoist {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .mast__hoist .flag {
+        width: 34px;
+        height: auto;
+      }
+      .mast__hoist .flag--pennant {
+        width: 50px;
+      }
+      .load .mast__hoist .flag {
+        animation: run-up 0.5s var(--snap) both;
+      }
+      .load .mast__hoist .flag:nth-child(2) {
+        animation-delay: 0.14s;
+      }
+      @keyframes run-up {
+        from {
+          transform: translateY(64px);
+        }
+      }
+      .mast__nav {
+        display: flex;
+        align-items: center;
+        gap: clamp(14px, 2.4vw, 32px);
+        font-weight: 800;
+        font-stretch: 105%;
+        font-size: 0.9375rem;
+      }
+      .mast__nav a {
+        text-decoration: none;
+      }
+      .mast__nav a:hover {
+        text-decoration: underline;
+        text-decoration-thickness: 3px;
+        text-underline-offset: 5px;
+      }
+      .mast__nav .gh {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 0 14px;
+        border: 3px solid var(--black);
+      }
+      .mast__nav .gh svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      /* ── Hero ───────────────────────────────────────────────── */
+      .hero {
+        overflow: hidden;
+      }
+      .hero__grid {
+        display: grid;
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: clamp(24px, 4vw, 64px);
+        align-items: start;
+        padding-top: clamp(32px, 5vw, 72px);
+      }
+      .hero__copy {
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+        padding-bottom: 40px;
+      }
+      .hero__h span {
+        display: block;
+      }
+      .load .hero__h span {
+        animation: wipe 0.5s cubic-bezier(0.7, 0, 0.2, 1) both;
+        animation-delay: calc(var(--i) * 70ms + 120ms);
+      }
+      @keyframes wipe {
+        from {
+          clip-path: inset(0 100% 0 0);
+        }
+        to {
+          clip-path: inset(0 -5% 0 0);
+        }
+      }
+      .hero__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .hero__honest {
+        max-width: 30em;
+      }
+      .hero__toy {
+        position: relative;
+        z-index: 3;
+      }
+      .try {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px 16px;
+        margin-bottom: 14px;
+      }
+      .try p {
+        font-weight: 800;
+        font-stretch: 100%;
+        font-size: 0.9375rem;
+      }
+      .hero__win {
+        min-height: 660px;
+      }
+      .hero__copy {
+        position: relative;
+      }
+      .hero__mini {
+        display: block;
+        position: absolute;
+        right: 0;
+        top: -14px;
+      }
+      .hero__mini .boat {
+        display: block;
+        --bw: clamp(110px, 10vw, 150px);
+      }
+      .hero__mini::after {
+        content: "";
+        position: absolute;
+        left: -22px;
+        right: -22px;
+        bottom: -6px;
+        height: 16px;
+        background:
+          conic-gradient(from 135deg at 50% 0, var(--blue) 90deg, transparent 0) 0 0 / 16px 8px
+            repeat-x,
+          linear-gradient(var(--blue), var(--blue)) 0 8px / 100% 8px no-repeat;
+      }
+      .hero__win .thread__log {
+        min-height: 200px;
+      }
+      .hero__sea {
+        --h: 330px;
+        --water: 116px;
+        margin-top: -28px;
+      }
+      .hero__sea .sea__row {
+        left: max(var(--gutter), env(safe-area-inset-left, 0px));
+        right: max(var(--gutter), env(safe-area-inset-right, 0px));
+        justify-content: space-between;
+        padding-right: 6%;
+      }
+      .hero__sea .boat {
+        --bw: clamp(64px, 8.4vw, 124px);
+      }
+      .hero__sea .boat--captain {
+        --bw: clamp(84px, 11vw, 164px);
+      }
+      .hero__sea .boat[data-crew] {
+        transition:
+          transform 0.6s cubic-bezier(0.5, 0, 0.8, 0.4),
+          visibility 0s linear 0.6s;
+        transform: translateX(-110vw);
+        visibility: hidden;
+      }
+      .hero__sea.launched .boat[data-crew] {
+        transform: none;
+        visibility: visible;
+        transition:
+          transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1) calc(var(--n) * 130ms),
+          visibility 0s;
+      }
+      .hero__caption {
+        position: absolute;
+        z-index: 3;
+        left: max(var(--gutter), env(safe-area-inset-left, 0px));
+        bottom: 14px;
+        right: max(var(--gutter), env(safe-area-inset-right, 0px));
+        color: var(--white);
+      }
+
+      /* ── Sections ───────────────────────────────────────────── */
+      .sec {
+        padding-block: clamp(56px, 8vw, 120px);
+      }
+      .grid12 {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: clamp(20px, 2.6vw, 40px);
+        align-items: start;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .stack--lg {
+        gap: 32px;
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .status svg {
+        width: 30px;
+        height: auto;
+        overflow: visible;
+      }
+
+      /* Foundation */
+      .t3__head {
+        grid-column: 1 / 9;
+      }
+      .t3__copy {
+        grid-column: 1 / 7;
+      }
+      .t3__sync {
+        grid-column: 7 / 13;
+        background: var(--white);
+        color: var(--black);
+        border: 3px solid var(--white);
+        box-shadow: 12px 12px 0 var(--blue);
+      }
+      .checks li {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 12px;
+        align-items: start;
+        padding: 10px 0;
+        border-top: 2px solid rgb(255 255 255 / 30%);
+        font-weight: 600;
+      }
+      .checks li:last-child {
+        border-bottom: 2px solid rgb(255 255 255 / 30%);
+      }
+      .checks .flag {
+        width: 24px;
+        height: auto;
+        margin-top: 2px;
+      }
+      .marks {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0;
+        border: 3px solid var(--white);
+      }
+      .marks li {
+        position: relative;
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+        border-left: 3px solid var(--white);
+      }
+      .marks li:first-child {
+        border-left: 0;
+      }
+      .marks svg,
+      .marks img {
+        width: 46%;
+        height: 46%;
+        object-fit: contain;
+      }
+      .marks li.tested::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        border: 9px solid var(--yellow);
+        border-left-color: transparent;
+        border-bottom-color: transparent;
+      }
+      .marks__names {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        margin-top: 8px;
+        text-align: center;
+      }
+      .marks__names span {
+        overflow-wrap: anywhere;
+        padding: 0 2px;
+      }
+      .sync__title {
+        padding: 16px 22px;
+        background: var(--yellow);
+        border-bottom: 3px solid var(--black);
+        font-weight: 900;
+        font-stretch: 125%;
+        font-size: 1.25rem;
+        letter-spacing: -0.02em;
+      }
+      .sync__row {
+        display: grid;
+        grid-template-columns: 150px minmax(0, 1fr);
+        gap: 16px;
+        padding: 14px 22px;
+        border-bottom: 2px solid var(--black);
+      }
+      .sync__row:last-of-type {
+        border-bottom: 0;
+      }
+      .sync__row dd code {
+        font:
+          600 0.95em ui-monospace,
+          "SF Mono",
+          Menlo,
+          Consolas,
+          monospace;
+        padding: 1px 6px;
+        background: var(--black);
+        color: var(--white);
+      }
+      .sync__foot {
+        padding: 12px 22px;
+        border-top: 3px solid var(--black);
+      }
+      .t3__normal {
+        grid-column: 1 / 13;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 16px;
+        padding-top: 28px;
+        border-top: 4px solid var(--white);
+      }
+
+      /* Features intro: the key */
+      .key__head {
+        grid-column: 1 / 8;
+      }
+      .key__status {
+        grid-column: 8 / 13;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .key__status li {
+        display: grid;
+        grid-template-columns: 40px 86px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+      }
+      .key__status b {
+        font-weight: 900;
+        font-stretch: 112%;
+      }
+      .key__flags {
+        grid-column: 1 / 13;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border: 3px solid var(--black);
+        background: var(--white);
+      }
+      .key__flags li {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr);
+        gap: 12px;
+        align-items: center;
+        padding: 14px 16px;
+        border-right: 3px solid var(--black);
+        border-bottom: 3px solid var(--black);
+        margin: 0 -3px -3px 0;
+      }
+      .key__flags .flag {
+        width: 44px;
+        height: auto;
+      }
+      .key__flags b {
+        display: block;
+        font-weight: 900;
+        font-stretch: 112%;
+        font-size: 0.9375rem;
+      }
+      .key__cap {
+        grid-column: 1 / 13;
+        margin-bottom: -16px;
+      }
+
+      /* Feature layouts */
+      .feat__copy {
+        grid-column: 1 / 6;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+      .feat__stage {
+        grid-column: 6 / 13;
+        min-width: 0;
+      }
+      .feat--flip .feat__copy {
+        grid-column: 8 / 13;
+        order: 2;
+      }
+      .feat--flip .feat__stage {
+        grid-column: 1 / 8;
+        order: 1;
+      }
+      .feat__title {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .wide__head {
+        grid-column: 1 / 8;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .wide__copy {
+        grid-column: 8 / 13;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        align-self: end;
+      }
+      .wide .sea {
+        margin-top: clamp(28px, 4vw, 56px);
+      }
+      .wide__sheet {
+        position: relative;
+        z-index: 3;
+        margin-top: -44px;
+      }
+      .meaning {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 12px;
+      }
+      .meaning .flag {
+        width: 44px;
+        height: auto;
+      }
+      .pinned {
+        display: flex;
+        flex-direction: column;
+      }
+      .pinned .sea {
+        border: 3px solid var(--black);
+        border-bottom: 0;
+      }
+      .pinned .sheet {
+        margin: -40px 0 12px 0;
+        margin-inline: clamp(12px, 3vw, 40px) clamp(24px, 4vw, 52px);
+        z-index: 3;
+      }
+      .afterstage {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 16px;
+        margin-top: 14px;
+        min-height: 32px;
+      }
+
+      /* A2A */
+      .a2a__sea {
+        --h: 300px;
+        --water: 100px;
+      }
+      .a2a__sea .boat {
+        --bw: clamp(84px, 11vw, 150px);
+      }
+      .a2a__sheet {
+        grid-column: 6 / 13;
+      }
+      .a2a__key {
+        grid-column: 1 / 6;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-top: 28px;
+      }
+      .a2a__win .thread__log {
+        min-height: 190px;
+        justify-content: flex-start;
+      }
+
+      /* Cross-server */
+      .xs__sea {
+        --h: 320px;
+        --water: 100px;
+        --sky: var(--white);
+        border: 3px solid var(--black);
+      }
+      .xs__sea .dock {
+        width: 27%;
+        height: 96px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 14px;
+        color: var(--white);
+        bottom: calc(var(--water) - 16px);
+      }
+      .xs__sea .dock::before,
+      .xs__sea .dock::after {
+        display: none;
+      }
+      .xs__sea .dock--l {
+        left: 0;
+      }
+      .xs__sea .dock--r {
+        right: 0;
+        text-align: right;
+      }
+      .xs__sea .dock b {
+        font-weight: 900;
+        font-stretch: 112%;
+        font-size: clamp(0.9rem, 1.6vw, 1.25rem);
+        letter-spacing: -0.01em;
+      }
+      .xs__sea .dock span {
+        font-size: clamp(0.72rem, 1.1vw, 0.875rem);
+      }
+      .xs__sea .boat {
+        position: absolute;
+        z-index: 1;
+        bottom: calc(var(--water) - 10px);
+        --bw: clamp(64px, 9vw, 112px);
+      }
+      .xs__sea .boat--l {
+        left: 29%;
+      }
+      .xs__sea .boat--r {
+        right: 29%;
+      }
+      .xs__line {
+        position: absolute;
+        z-index: 3;
+        left: 13%;
+        right: 13%;
+        top: 34px;
+        height: 60px;
+      }
+      .xs__line svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .xs__line svg {
+        clip-path: inset(-10% 100% -10% 0);
+        transition: clip-path 0.6s cubic-bezier(0.6, 0, 0.2, 1);
+      }
+      .xs__line path {
+        fill: none;
+        stroke: var(--black);
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+      }
+      .xs__bunting {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        justify-content: space-evenly;
+        padding-inline: 6%;
+      }
+      .xs__bunting .flag {
+        width: clamp(18px, 3vw, 34px);
+        height: auto;
+        margin-top: var(--sag, 0);
+        transform: scale(0);
+        transform-origin: 50% 0;
+        transition: transform 0.25s var(--snap);
+      }
+      .xs.linked .xs__line svg {
+        clip-path: inset(-10% -2% -10% 0);
+      }
+      .xs.linked .xs__bunting .flag {
+        transform: none;
+        transition-delay: calc(0.3s + var(--i) * 60ms);
+      }
+      .xs__sheet {
+        grid-column: 3 / 11;
+      }
+
+      /* Personas */
+      .pers__choices {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .choice {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .choice__row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+        border: 3px solid var(--black);
+        background: var(--white);
+        width: fit-content;
+        max-width: 100%;
+      }
+      .choice__row button {
+        min-height: 46px;
+        padding: 6px 16px;
+        border: 0;
+        border-right: 3px solid var(--black);
+        background: var(--white);
+        font-weight: 800;
+        font-stretch: 96%;
+        font-size: 0.9375rem;
+        flex: 1 1 auto;
+        margin-bottom: -0px;
+      }
+      .choice__row button:last-child {
+        border-right: 0;
+      }
+      .choice__row button[data-hot],
+      .seen .choice__row button[data-hot] {
+        box-shadow: inset 0 0 0 4px var(--hot);
+        animation: none;
+      }
+      .choice__row button[aria-pressed="true"] {
+        background: var(--black);
+        color: var(--white);
+      }
+      .choice__row button:focus-visible {
+        outline-offset: -7px;
+        outline-color: var(--red);
+      }
+      .pers__sea {
+        --h: 380px;
+        --water: 110px;
+        --sky: var(--white);
+      }
+      .pers__sea .boat {
+        --bw: min(250px, 52vw);
+      }
+      .pers__sea .sea__row {
+        justify-content: flex-end;
+        padding-right: 9%;
+      }
+      .pers__sea .boat .pen {
+        transform-box: fill-box;
+        transform-origin: 0 50%;
+        transform: scaleX(var(--len, 1));
+      }
+      .pers__note {
+        position: absolute;
+        z-index: 3;
+        left: 18px;
+        top: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 38%;
+        font-size: 1.0625rem;
+      }
+      .pers__note span {
+        padding-top: 8px;
+        border-top: 3px solid var(--black);
+      }
+
+      /* Playbooks */
+      .pb__sea {
+        --h: 262px;
+        --water: 104px;
+      }
+      .pb__convoy {
+        position: absolute;
+        z-index: 1;
+        bottom: calc(var(--water) - 10px);
+        left: 0;
+        display: flex;
+        align-items: flex-end;
+        gap: clamp(4px, 1vw, 14px);
+        transition: transform 0.9s cubic-bezier(0.5, 0, 0.2, 1);
+      }
+      .pb__convoy .boat {
+        --bw: clamp(46px, 6.4vw, 92px);
+      }
+      .pb__convoy .boat--captain {
+        --bw: clamp(58px, 8vw, 116px);
+      }
+      .buoy {
+        position: absolute;
+        z-index: 1;
+        bottom: calc(var(--water) - 8px);
+        width: clamp(22px, 2.6vw, 34px);
+        translate: -50% 0;
+      }
+      .buoy svg {
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .buoy .body {
+        fill: var(--red);
+        stroke: var(--black);
+        stroke-width: 3;
+      }
+      .buoy[data-s="earlier"] .body {
+        fill: var(--black);
+      }
+      .buoy[data-s="current"] .body {
+        fill: var(--yellow);
+      }
+      .buoy .num {
+        font: 900 16px var(--font);
+        fill: var(--white);
+        text-anchor: middle;
+      }
+      .buoy[data-s="current"] .num {
+        fill: var(--black);
+      }
+      .pb__sheet {
+        grid-column: 1 / 8;
+      }
+      .pb__ctl {
+        grid-column: 8 / 13;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-top: 30px;
+      }
+      .pb__btns {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .pb__btns .btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+        transform: none;
+        box-shadow: none;
+      }
+
+      /* Crews */
+      .crews__sea {
+        --h: 250px;
+        --water: 90px;
+        --sky: var(--white);
+      }
+      .crews__sea .sea__row {
+        justify-content: space-evenly;
+      }
+      .crews__sea .boat {
+        --bw: clamp(62px, 7.6vw, 100px);
+      }
+      .crews__sea .boat--captain {
+        --bw: clamp(78px, 9.6vw, 126px);
+      }
+
+      /* Inbox */
+      .inbox__sea {
+        --h: 250px;
+        --water: 90px;
+      }
+      .inbox__sea .boat {
+        --bw: clamp(70px, 8.4vw, 112px);
+      }
+      .inbox__sea .sea__row {
+        padding-inline: 6%;
+      }
+
+      /* Fleet */
+      .fleet__sea {
+        --h: 290px;
+        --water: 100px;
+        --sky: var(--white);
+      }
+      .fleet__sea .boat {
+        --bw: clamp(44px, 7.6vw, 108px);
+        transition: opacity 0.1s linear;
+      }
+      .fleet__sea .boat--captain {
+        --bw: clamp(54px, 9.4vw, 134px);
+      }
+      .fleet__filters {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border: 3px solid var(--white);
+        border-bottom: 0;
+        margin-top: clamp(28px, 4vw, 56px);
+      }
+      .fleet__filters + .sea {
+        margin-top: 0;
+        border: 3px solid var(--white);
+        border-bottom: 0;
+      }
+      .fleet__filters button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 56px;
+        padding: 6px 14px;
+        border: 0;
+        border-right: 3px solid var(--white);
+        background: var(--black);
+        color: var(--white);
+        font-weight: 800;
+        font-size: 0.9375rem;
+        text-align: left;
+      }
+      .fleet__filters button:last-child {
+        border-right: 0;
+      }
+      .fleet__filters button svg {
+        width: 26px;
+        height: auto;
+        overflow: visible;
+      }
+      .fleet__filters button[aria-pressed="true"] {
+        background: var(--white);
+        color: var(--black);
+      }
+      .fleet__filters button:focus-visible {
+        outline-offset: -7px;
+      }
+      .fleet__sheet {
+        grid-column: 1 / 13;
+      }
+      .fleet__sheet .sheet {
+        margin-top: -56px;
+        margin-inline: clamp(0px, 4vw, 72px);
+        z-index: 3;
+      }
+
+      /* Horizon */
+      .hz__head {
+        grid-column: 1 / 8;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .hz__item {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-top: 22px;
+        border-top: 4px solid var(--white);
+      }
+      .hz__a {
+        grid-column: 1 / 5;
+      }
+      .hz__b {
+        grid-column: 5 / 9;
+      }
+      .hz__c {
+        grid-column: 9 / 13;
+      }
+      .hz__item li {
+        position: relative;
+        padding-left: 22px;
+      }
+      .hz__item li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.5em;
+        border: 6px solid transparent;
+        border-left: 10px solid var(--yellow);
+      }
+      .hz__sea {
+        --h: 260px;
+        --water: 92px;
+        --sky: var(--white);
+        margin-top: clamp(32px, 5vw, 64px);
+      }
+      .hz__sea .dock {
+        left: 6%;
+        width: 28%;
+      }
+      .hz__sea .person {
+        bottom: calc(var(--water) + 24px);
+      }
+      .hz__sea .sea__row {
+        left: 40%;
+        justify-content: space-evenly;
+      }
+      .hz__sea .boat {
+        --bw: clamp(56px, 8vw, 116px);
+      }
+      .hz__line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 46px;
+        border-top: 4px dashed var(--black);
+      }
+      .hz__line span {
+        position: absolute;
+        right: max(var(--gutter), 16px);
+        top: -34px;
+        color: var(--black);
+      }
+
+      /* Q&A */
+      .qa__head {
+        grid-column: 1 / 13;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+      }
+      .qa__head .flag {
+        width: clamp(56px, 7vw, 96px);
+        height: auto;
+      }
+      .qa__head .amp {
+        font-weight: 900;
+        font-stretch: 125%;
+        font-size: clamp(2.4rem, 5.4vw, 5rem);
+        line-height: 0.9;
+      }
+      .qa__item {
+        grid-column: span 6;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-top: 20px;
+        border-top: 4px solid var(--black);
+      }
+      .qa__item dd {
+        max-width: 36em;
+      }
+
+      /* CTA */
+      .cta {
+        overflow: hidden;
+      }
+      .cta__grid {
+        align-items: end;
+      }
+      .cta__copy {
+        grid-column: 1 / 9;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+        padding-bottom: clamp(40px, 6vw, 88px);
+      }
+      .cta__boat {
+        grid-column: 9 / 13;
+        align-self: end;
+      }
+      .cta__sea {
+        --h: 150px;
+        --water: 76px;
+        margin-top: -86px;
+      }
+      .cta__boat .boat {
+        --bw: min(300px, 60vw);
+        display: block;
+        margin-inline: auto;
+        margin-bottom: 0;
+        position: relative;
+        z-index: 1;
+      }
+      .cta__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: stretch;
+      }
+      .cmd {
+        display: flex;
+        align-items: stretch;
+        border: 3px solid var(--black);
+        background: var(--white);
+        max-width: 100%;
+        min-width: 0;
+      }
+      .cmd code {
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+        font:
+          600 0.875rem ui-monospace,
+          "SF Mono",
+          Menlo,
+          Consolas,
+          monospace;
+        overflow-x: auto;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .cmd button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 50px;
+        padding: 0 16px;
+        border: 0;
+        border-left: 3px solid var(--black);
+        background: var(--black);
+        color: var(--white);
+        font-weight: 800;
+        font-size: 0.9375rem;
+      }
+      .cmd button svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+      }
+
+      /* Footer */
+      .foot {
+        padding-block: 36px;
+      }
+      .foot__in {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 16px 32px;
+      }
+      .foot__links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 22px;
+        font-weight: 700;
+      }
+      .foot a {
+        text-decoration: none;
+      }
+      .foot a:hover {
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+        text-underline-offset: 4px;
+      }
+      .foot p a {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      /* ── Narrow ─────────────────────────────────────────────── */
+      @media (max-width: 980px) {
+        .hero__grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .hero__copy {
+          padding-bottom: 0;
+        }
+        .hero__win {
+          min-height: 520px;
+        }
+        .hero__mini {
+          top: -8px;
+        }
+        .hero__mini .boat {
+          --bw: clamp(84px, 22vw, 190px);
+        }
+        .hero__mini::after {
+          left: -16px;
+          right: calc(-1 * max(var(--gutter), 16px));
+        }
+        .hero__toy {
+          margin-bottom: -90px;
+        }
+        .hero__sea .sea__row,
+        .hero__caption {
+          right: max(var(--gutter), 16px);
+        }
+        .hero__sea {
+          --h: 360px;
+        }
+        .t3__head,
+        .t3__copy,
+        .t3__sync,
+        .key__head,
+        .key__status,
+        .feat__copy,
+        .feat__stage,
+        .feat--flip .feat__copy,
+        .feat--flip .feat__stage,
+        .wide__head,
+        .wide__copy,
+        .a2a__sheet,
+        .a2a__key,
+        .xs__sheet,
+        .pb__sheet,
+        .pb__ctl,
+        .hz__head,
+        .hz__a,
+        .hz__b,
+        .hz__c,
+        .cta__copy,
+        .cta__boat {
+          grid-column: 1 / 13;
+        }
+        .feat--flip .feat__copy {
+          order: 0;
+        }
+        .a2a__key {
+          order: 2;
+          padding-top: 0;
+        }
+        .pb__ctl {
+          padding-top: 22px;
+          order: -1;
+        }
+        .pb__sheet {
+          margin-top: 0;
+        }
+        .key__flags {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .qa__item {
+          grid-column: 1 / 13;
+        }
+        .cta__copy {
+          padding-bottom: 0;
+        }
+        .cta__sea {
+          margin-top: -70px;
+        }
+        .cta__boat .boat {
+          --bw: min(220px, 50vw);
+        }
+        .fl__cols {
+          grid-template-columns: minmax(150px, 1fr) 80px 140px 170px;
+        }
+        .fl__grid {
+          min-width: 560px;
+        }
+      }
+      @media (max-width: 620px) {
+        .mega,
+        .big,
+        .mid,
+        .qa__head .amp {
+          font-stretch: 106%;
+        }
+        .mega {
+          font-size: clamp(2.6rem, 14.2vw, 4rem);
+        }
+        .mast__brand {
+          font-size: 1.125rem;
+          gap: 10px;
+        }
+        .mast__hoist .flag {
+          width: 26px;
+        }
+        .mast__hoist .flag--pennant {
+          width: 38px;
+        }
+        .mast__nav .gh span {
+          display: none;
+        }
+        .mast__nav .gh {
+          padding: 0 10px;
+        }
+        .sheet {
+          box-shadow: 7px 7px 0 var(--sheet-shadow, var(--black));
+        }
+        .thread__log {
+          padding: 16px 14px 14px;
+        }
+        .thread__dock {
+          padding: 0 8px 8px;
+        }
+        .crewp__card {
+          margin-inline: 12px;
+        }
+        .crewp__content {
+          padding: 4px 8px 10px;
+        }
+        .inbox__main,
+        .fl__main {
+          padding-inline: 14px;
+        }
+        .inbox__body {
+          margin-left: 0;
+        }
+        .marks,
+        .marks__names {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .marks li:nth-child(4) {
+          border-left: 0;
+        }
+        .marks li:nth-child(n + 4) {
+          border-top: 3px solid var(--white);
+        }
+        .marks__names {
+          display: none;
+        }
+        .sync__row {
+          grid-template-columns: 1fr;
+          gap: 2px;
+        }
+        .key__flags {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .key__status li {
+          grid-template-columns: 40px 80px minmax(0, 1fr);
+        }
+        .hero__win {
+          min-height: 430px;
+        }
+        .a2a__sea {
+          --h: 236px;
+        }
+        .inbox__sea {
+          --h: 214px;
+        }
+        .fleet__sea {
+          --h: 206px;
+        }
+        .pb__sea {
+          --h: 204px;
+        }
+        .xs__sea {
+          --h: 252px;
+        }
+        .xs__sea .dock {
+          width: 24%;
+          padding: 0 6px;
+          height: 72px;
+        }
+        .xs__sea .dock b {
+          font-size: 0.7rem;
+          font-stretch: 100%;
+        }
+        .xs__sea .dock span {
+          display: none;
+        }
+        .xs__sea .boat {
+          --bw: 60px;
+        }
+        .xs__sea .boat--l {
+          left: 26%;
+        }
+        .xs__sea .boat--r {
+          right: 26%;
+        }
+        .xs__line {
+          top: 20px;
+        }
+        .pinned .sheet {
+          margin-inline: 0 8px;
+        }
+        .pers__note {
+          left: 12px;
+          top: 12px;
+          max-width: 50%;
+          font-size: 0.9375rem;
+        }
+        .pers__sea {
+          --h: 380px;
+        }
+        .pers__sea .boat {
+          --bw: 128px;
+        }
+        .pers__sea .sea__row {
+          padding-right: 5%;
+        }
+        .fl__grid {
+          min-width: 0;
+        }
+        .fl__cols {
+          grid-template-columns: minmax(0, 1fr) 76px;
+        }
+        .fl__cols > :nth-child(n + 3) {
+          display: none;
+        }
+        .fl__crewhead {
+          flex-wrap: wrap;
+          row-gap: 0;
+        }
+        .hz__sea .dock {
+          left: 0;
+          width: 34%;
+        }
+        .fleet__sheet .sheet {
+          margin-inline: 0 8px;
+        }
+        .fleet__filters {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .fleet__filters button {
+          justify-content: flex-start;
+        }
+        .fleet__filters button:nth-child(2) {
+          border-right: 0;
+        }
+        .fleet__filters button:nth-child(-n + 2) {
+          border-bottom: 3px solid var(--white);
+        }
+        .wide__sheet {
+          margin-top: -36px;
+        }
+        .pb__sheet {
+          margin-top: 0;
+        }
+        .cmd {
+          width: 100%;
+        }
+        .cmd code {
+          flex: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
+
+    <header class="mast field">
+      <div class="wrap mast__in">
+        <a class="mast__brand" href="https://j5.codes/" aria-label="J5 Code home">
+          <span class="mast__hoist" title="Juliet, then numeral pennant five: J5"
+            ><i data-flag="J"></i><i data-pennant="5"></i
+          ></span>
+          <span>J5 Code</span>
+        </a>
+        <nav class="mast__nav" aria-label="Site">
+          <a href="https://j5.codes/download">Download</a>
+          <a
+            class="gh"
+            href="https://github.com/Jacksondr5/j5code"
+            target="_blank"
+            rel="noopener noreferrer"
+            ><i data-mark="github"></i><span>GitHub</span></a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <!-- ── Hero ─────────────────────────────────────────────── -->
+      <section class="hero field" id="top">
+        <div class="wrap hero__grid">
+          <div class="hero__copy">
+            <h1 class="mega hero__h">
+              <span style="--i: 0">Steer</span> <span style="--i: 1">a fleet</span>
+              <span style="--i: 2">of agents,</span> <span style="--i: 3">not a few</span>
+              <span style="--i: 4">chats.</span>
+            </h1>
+            <span class="hero__mini" aria-hidden="true"
+              ><span data-boat data-flag="J" data-captain data-state="run"></span
+            ></span>
+            <p class="lede">
+              We think the next leap in agentic work comes from giving agents tools to work well in
+              groups. J5 Code is where we build those tools and find out how far they go.
+            </p>
+            <div class="hero__actions">
+              <a class="btn" data-download href="https://github.com/Jacksondr5/j5code/releases"
+                >Download for macOS</a
+              >
+              <a
+                class="btn btn--ghost"
+                href="https://github.com/Jacksondr5/j5code"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Source on GitHub</a
+              >
+            </div>
+            <p class="small hero__honest">
+              Early software, in daily use by its author. Expect rough edges.
+            </p>
+          </div>
+
+          <div class="hero__toy" data-toy="hero">
+            <div class="try">
+              <p data-try>Try it. Pick a goal, send it, then approve the Crew.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+            <div class="app sheet thread hero__win">
+              <p class="topbar-a">
+                <b data-hero-title style="font-weight: 500">New thread</b
+                ><span class="t-muted" data-hero-project>harbor-map</span>
+              </p>
+              <div class="thread__log" data-hero-log aria-live="polite"></div>
+              <div class="thread__dock" data-hero-dock></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sea hero__sea" data-sea data-hero-sea>
+          <div class="sea__row">
+            <span
+              data-boat
+              data-flag="C"
+              data-captain
+              data-name="Captain"
+              data-state="idle"
+              class="boat--captain"
+            ></span>
+            <span
+              data-boat
+              data-flag="B"
+              data-name="Builder"
+              data-state="run"
+              data-crew
+              style="--n: 2"
+            ></span>
+            <span
+              data-boat
+              data-flag="R"
+              data-name="Reviewer"
+              data-state="run"
+              data-crew
+              style="--n: 1"
+            ></span>
+            <span
+              data-boat
+              data-flag="S"
+              data-name="Sitter"
+              data-state="run"
+              data-crew
+              style="--n: 0"
+            ></span>
+          </div>
+          <div class="sea__water"></div>
+          <div class="sea__wave"></div>
+          <p class="cond hero__caption" data-hero-caption aria-live="polite">
+            One boat, one agent. The Captain is waiting for a goal.
+          </p>
+        </div>
+      </section>
+
+      <!-- ── Built on T3 Code ─────────────────────────────────── -->
+      <section class="sec field f-black" id="foundation">
+        <div class="wrap grid12">
+          <div class="t3__head stack">
+            <h2 class="big">Built on T3 Code. Kept up to date.</h2>
+            <p class="lede">
+              Everything T3 Code does, J5 Code does: six agent harnesses on your own subscriptions,
+              desktop, web and mobile clients, remote control over your tailnet, a checkpoint on
+              every turn, and a pull request from one button. J5 adds a layer on top and works hard
+              not to fork the hull.
+            </p>
+          </div>
+
+          <div class="t3__copy stack stack--lg">
+            <ul class="checks">
+              <li>
+                <i data-flag="C"></i>Bring your own subscription. No keys resold, no quota caps.
+              </li>
+              <li>
+                <i data-flag="C"></i>Desktop, web and mobile. Control a server from your phone.
+              </li>
+              <li><i data-flag="C"></i>A strong commitment to performance and quality.</li>
+              <li><i data-flag="C"></i>Commit, push and open a pull request from one button.</li>
+              <li><i data-flag="C"></i>MIT licensed, both of us.</li>
+            </ul>
+            <div>
+              <ul class="marks" data-marks aria-label="Supported agent harnesses"></ul>
+              <p class="marks__names cond" data-mark-names aria-hidden="true"></p>
+            </div>
+            <p class="small">
+              A yellow corner marks the harnesses J5's own features are built and tested on: Claude
+              Code, Codex, Cursor and Antigravity. Grok and OpenCode run as T3 Code ships them, and
+              J5's features may be partial there.
+            </p>
+          </div>
+
+          <div class="t3__sync">
+            <p class="sync__title">How J5 stays in sync</p>
+            <dl>
+              <div class="sync__row">
+                <dt class="cond">Upstream</dt>
+                <dd>
+                  <a
+                    class="link"
+                    href="https://github.com/pingdotgg/t3code"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >pingdotgg/t3code</a
+                  >, tracking its
+                  <a
+                    class="link"
+                    href="https://github.com/pingdotgg/t3code/tree/main"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >main branch</a
+                  >
+                </dd>
+              </div>
+              <div class="sync__row">
+                <dt class="cond">Pinned upstream commit</dt>
+                <dd>
+                  <code>59651c1</code> as of 2026-11-22, in
+                  <a
+                    class="link"
+                    href="https://github.com/Jacksondr5/j5code/releases/tag/v0.0.55"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >J5 Code 0.0.55</a
+                  >
+                </dd>
+              </div>
+              <div class="sync__row">
+                <dt class="cond">Cadence</dt>
+                <dd>
+                  We stay as current as we can, but these guys ship like crazy. Please be patient.
+                </dd>
+              </div>
+              <div class="sync__row">
+                <dt class="cond">Policy</dt>
+                <dd>
+                  <a
+                    class="link"
+                    href="https://github.com/Jacksondr5/j5code/blob/j5/main/FORK.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >FORK.md</a
+                  >
+                  says how we merge with T3 Code. The
+                  <a
+                    class="link"
+                    href="https://github.com/Jacksondr5/j5code/blob/j5/main/docs/j5/product/upstream.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >register of divergences</a
+                  >
+                  lists where we chose to differ.
+                </dd>
+              </div>
+            </dl>
+            <p class="sync__foot small">
+              The commit shown is the one in the latest stable release.
+            </p>
+          </div>
+
+          <p class="t3__normal">
+            <span class="mid">Want normal T3 Code? It is excellent.</span>
+            <a class="link" href="https://t3.codes" target="_blank" rel="noopener noreferrer"
+              >Get it at t3.codes</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <!-- ── The key ──────────────────────────────────────────── -->
+      <section class="sec field f-yellow" id="fleet">
+        <div class="wrap grid12">
+          <div class="key__head stack">
+            <h2 class="big">Tools that make your agents better.</h2>
+            <p class="lede">
+              Seven of them ship today. Each one below is small enough to try right here.
+            </p>
+          </div>
+          <div class="key__status">
+            <ul class="stack" style="gap: 10px" aria-label="Status words">
+              <li>
+                <i data-pennant="shipped"></i><b>Shipped</b><span class="small">Ready to use</span>
+              </li>
+              <li>
+                <i data-pennant="charted"></i><b>Charted</b
+                ><span class="small">In dry dock, being built</span>
+              </li>
+              <li>
+                <i data-pennant="horizon"></i><b>Horizon</b
+                ><span class="small">On our roadmap</span>
+              </li>
+            </ul>
+          </div>
+          <p class="key__cap cond">
+            Every flag on this page is a real one from the International Code of Signals, flying its
+            real meaning.
+          </p>
+          <ul class="key__flags">
+            <li>
+              <i data-flag="K"></i
+              ><span><b>Kilo</b><span class="small">I wish to communicate with you</span></span>
+            </li>
+            <li>
+              <i data-pennant="answer"></i
+              ><span><b>Answering pennant</b><span class="small">Message understood</span></span>
+            </li>
+            <li>
+              <i data-flag="Q"></i
+              ><span><b>Quebec</b><span class="small">I request clearance to proceed</span></span>
+            </li>
+            <li>
+              <i data-flag="H"></i
+              ><span><b>Hotel</b><span class="small">I have a pilot on board</span></span>
+            </li>
+            <li>
+              <i data-flag="C"></i><span><b>Charlie</b><span class="small">Yes</span></span>
+            </li>
+            <li>
+              <i data-flag="N"></i><span><b>November</b><span class="small">No</span></span>
+            </li>
+            <li>
+              <i data-flag="P"></i
+              ><span
+                ><b>Papa, the Blue Peter</b
+                ><span class="small">All aboard, we are about to sail</span></span
+              >
+            </li>
+            <li>
+              <i data-pennant="broad"></i
+              ><span
+                ><b>Broad pennant</b
+                ><span class="small">The officer commanding the squadron</span></span
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ── Agent-to-agent messaging ─────────────────────────── -->
+      <section class="sec field wide" id="a2a" data-toy="a2a">
+        <div class="wrap grid12">
+          <div class="wide__head">
+            <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+            <h2 class="big">Agent-to-agent messaging</h2>
+          </div>
+          <div class="wide__copy">
+            <p class="lede">
+              Agents message each other directly to get work done. Messaging is built into the
+              platform that runs your agents, so messages arrive reliably and read naturally to you
+              and to them.
+            </p>
+            <div class="try">
+              <p data-try>Try it. Pick a boat, then pick the one it should ask.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+          </div>
+        </div>
+        <div class="sea a2a__sea" data-sea>
+          <div class="sea__row" data-a2a-row>
+            <span
+              data-boat
+              data-btn
+              data-flag="B"
+              data-name="Builder"
+              data-state="run"
+              style="--d: -0.4s"
+            ></span>
+            <span
+              data-boat
+              data-btn
+              data-flag="R"
+              data-name="Reviewer"
+              data-state="run"
+              style="--d: -1.7s"
+            ></span>
+            <span
+              data-boat
+              data-btn
+              data-flag="S"
+              data-name="Sitter"
+              data-state="run"
+              style="--d: -2.6s"
+            ></span>
+          </div>
+          <div class="sea__water"></div>
+          <div class="sea__wave"></div>
+        </div>
+        <div class="wrap grid12">
+          <div class="a2a__key">
+            <p class="meaning">
+              <i data-flag="K"></i
+              ><span><b>The sender hoists Kilo:</b> I wish to communicate with you.</span>
+            </p>
+            <p class="meaning">
+              <i data-pennant="answer"></i
+              ><span
+                ><b>The receiver answers:</b> message understood. An ask stays open until the reply
+                comes back.</span
+              >
+            </p>
+          </div>
+          <div class="a2a__sheet wide__sheet">
+            <div class="app sheet thread a2a__win">
+              <p class="topbar-a">
+                <b data-a2a-title style="font-weight: 500">Reviewer</b
+                ><span class="t-muted">harbor-map</span>
+              </p>
+              <div class="thread__log" data-a2a-log aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Cross-server A2A ─────────────────────────────────── -->
+      <section class="sec field f-blue wide xs" id="cross-server" data-toy="xs">
+        <div class="wrap grid12">
+          <div class="wide__head">
+            <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+            <h2 class="big">Cross-server A2A</h2>
+          </div>
+          <div class="wide__copy">
+            <p class="lede">
+              Link the machines you run J5 on, and agents message each other across them, wherever
+              they are. Give each machine its own capabilities and let an agent borrow them from
+              anywhere.
+            </p>
+            <p><a class="link" href="https://j5.codes/linking">How linking works</a></p>
+            <div class="try">
+              <p data-try>Try it. Link the two machines.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+          </div>
+        </div>
+        <div class="wrap">
+          <div class="sea xs__sea" data-sea>
+            <div class="dock dock--l">
+              <b>harbor-vm</b><span>Cloud VM. Staging database, GPU.</span>
+            </div>
+            <div class="dock dock--r"><b>studio-mac</b><span>Mac. Xcode, iOS Simulator.</span></div>
+            <span
+              data-boat
+              data-flag="B"
+              data-name="Builder"
+              data-state="run"
+              class="boat--l"
+              style="--d: -1s"
+            ></span>
+            <span
+              data-boat
+              data-flag="T"
+              data-name="Tester"
+              data-state="run"
+              class="boat--r"
+              style="--d: -2.2s"
+            ></span>
+            <div class="xs__line" aria-hidden="true">
+              <svg viewBox="0 0 100 60" preserveAspectRatio="none">
+                <path pathLength="1" d="M0 4 Q 50 44 100 4" />
+              </svg>
+              <div class="xs__bunting" data-xs-bunting></div>
+            </div>
+            <div class="sea__water"></div>
+            <div class="sea__wave"></div>
+          </div>
+        </div>
+        <div class="wrap grid12">
+          <div class="xs__sheet wide__sheet">
+            <div class="app sheet pane">
+              <div class="settings-a">
+                <div class="settings-a__row">
+                  <div>
+                    <p class="settings-a__title">harbor-vm and studio-mac</p>
+                    <p class="settings-a__desc" data-xs-desc>
+                      Not linked. Agents on one can't reach agents on the other.
+                    </p>
+                  </div>
+                  <button type="button" class="btn-a btn-a--primary" data-xs-toggle data-hot>
+                    Link machines
+                  </button>
+                </div>
+              </div>
+              <ul class="ledger" data-xs-ledger aria-live="polite" hidden></ul>
+              <p class="ledger__empty" data-xs-empty>
+                Builder needs an iOS build. Only studio-mac has Xcode, and there's no way across
+                yet.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Personas ─────────────────────────────────────────── -->
+      <section class="sec field f-yellow" id="personas" data-toy="pers">
+        <div class="wrap grid12">
+          <div class="feat__copy">
+            <div class="feat__title">
+              <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+              <h2 class="big">Personas</h2>
+            </div>
+            <p class="lede">
+              Pick the right model for the job. Give it a personality. Share it with everyone on
+              your team.
+            </p>
+            <div class="try">
+              <p data-try>Try it. Build one.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+            <div class="pers__choices">
+              <div class="choice">
+                <p class="cond" id="pers-l1">Personality sets the sail</p>
+                <div
+                  class="choice__row"
+                  role="group"
+                  aria-labelledby="pers-l1"
+                  data-pers-group="who"
+                ></div>
+              </div>
+              <div class="choice">
+                <p class="cond" id="pers-l2">Model sets the hull</p>
+                <div
+                  class="choice__row"
+                  role="group"
+                  aria-labelledby="pers-l2"
+                  data-pers-group="model"
+                ></div>
+              </div>
+              <div class="choice">
+                <p class="cond" id="pers-l3">
+                  Access sets the pennant: more access, longer pennant
+                </p>
+                <div
+                  class="choice__row"
+                  role="group"
+                  aria-labelledby="pers-l3"
+                  data-pers-group="access"
+                ></div>
+              </div>
+            </div>
+          </div>
+          <div class="feat__stage pinned">
+            <div class="sea pers__sea" data-sea>
+              <p class="pers__note cond" data-pers-note></p>
+              <div class="sea__row" data-pers-row></div>
+              <div class="sea__water"></div>
+              <div class="sea__wave"></div>
+            </div>
+            <div class="app sheet pane">
+              <p class="pane__label">Personas</p>
+              <div class="settings-a" data-pers-card aria-live="polite"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Playbooks ────────────────────────────────────────── -->
+      <section class="sec field wide" id="playbooks" data-toy="pb">
+        <div class="wrap grid12">
+          <div class="wide__head">
+            <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+            <h2 class="big">Playbooks</h2>
+          </div>
+          <div class="wide__copy">
+            <p class="lede">
+              Keep agents on track through long-running work. Steer a Crew toward one goal. See how
+              the work is going at a glance.
+            </p>
+            <p class="meaning">
+              <i data-flag="H"></i
+              ><span class="cond">Hotel: I have a pilot on board. A Playbook is the pilot.</span>
+            </p>
+          </div>
+        </div>
+        <div class="sea pb__sea" data-sea data-pb-sea>
+          <div class="pb__convoy" data-pb-convoy>
+            <span data-boat data-flag="S" data-state="run" style="--d: -2s"></span>
+            <span data-boat data-flag="R" data-state="run" style="--d: -1.1s"></span>
+            <span data-boat data-flag="B" data-state="run" style="--d: -0.3s"></span>
+            <span
+              data-boat
+              data-flag="C"
+              data-captain
+              data-state="run"
+              class="boat--captain"
+              data-pb-lead
+            ></span>
+          </div>
+          <div class="sea__water"></div>
+          <div class="sea__wave"></div>
+        </div>
+        <div class="wrap grid12">
+          <div class="pb__sheet wide__sheet">
+            <div class="app sheet pb" data-pb-card aria-live="polite"></div>
+          </div>
+          <div class="pb__ctl">
+            <div class="try">
+              <p data-try>Try it. In the app the agents declare each step. Here, you do.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+            <div class="pb__btns">
+              <button type="button" class="btn btn--ghost" data-pb-back disabled>Step back</button>
+              <button type="button" class="btn" data-pb-next data-hot>Next step</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Crews ────────────────────────────────────────────── -->
+      <section class="sec field f-red feat--flip" id="crews" data-toy="crews">
+        <div class="wrap grid12">
+          <div class="feat__copy">
+            <div class="feat__title">
+              <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+              <h2 class="big">Crews</h2>
+            </div>
+            <p class="lede">
+              Spawn a group of agents with one goal. Use personas to give each a role. Talk to the
+              Captain, and keep your attention in one place.
+            </p>
+            <p class="meaning">
+              <i data-pennant="broad"></i
+              ><span class="cond"
+                >The Captain flies the broad pennant. It proposes the roster, and nobody sails until
+                you say so.</span
+              >
+            </p>
+            <div class="try">
+              <p data-try>Try it. Change the Builder's model, then approve or decline.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+          </div>
+          <div class="feat__stage pinned">
+            <div class="sea crews__sea" data-sea data-crews-sea>
+              <div class="sea__row">
+                <span
+                  data-boat
+                  data-flag="C"
+                  data-captain
+                  data-name="Captain"
+                  data-state="wait"
+                  class="boat--captain"
+                ></span>
+                <span
+                  data-boat
+                  data-flag="B"
+                  data-name="Builder"
+                  data-state="run"
+                  data-crew
+                  data-seat="builder"
+                  style="--n: 2"
+                ></span>
+                <span
+                  data-boat
+                  data-flag="R"
+                  data-name="Reviewer"
+                  data-state="run"
+                  data-crew
+                  data-seat="reviewer"
+                  style="--n: 1"
+                ></span>
+                <span
+                  data-boat
+                  data-flag="S"
+                  data-name="Sitter"
+                  data-state="run"
+                  data-crew
+                  data-seat="sitter"
+                  style="--n: 0"
+                ></span>
+              </div>
+              <div class="sea__water"></div>
+              <div class="sea__wave"></div>
+            </div>
+            <div class="app sheet pane" data-crews-card aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Inbox ────────────────────────────────────────────── -->
+      <section class="sec field" id="inbox" data-toy="inbox">
+        <div class="wrap grid12">
+          <div class="feat__copy">
+            <div class="feat__title">
+              <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+              <h2 class="big">Inbox</h2>
+            </div>
+            <p class="lede">
+              Agents send you a message when they need you. Answer from one place instead of hunting
+              down the chat.
+            </p>
+            <p class="meaning">
+              <i data-flag="Q"></i
+              ><span class="cond"
+                >Quebec: I request clearance to proceed. A boat flying yellow is waiting on
+                you.</span
+              >
+            </p>
+            <div class="try">
+              <p data-try>Try it. Three boats are waiting. Answer them.</p>
+              <button type="button" class="reset" data-reset hidden>Start over</button>
+            </div>
+          </div>
+          <div class="feat__stage pinned">
+            <div class="sea inbox__sea" data-sea>
+              <div class="sea__row">
+                <span
+                  data-boat
+                  data-flag="S"
+                  data-name="Sitter"
+                  data-state="wait"
+                  data-ask="pr"
+                  style="--d: -0.6s"
+                ></span>
+                <span
+                  data-boat
+                  data-flag="D"
+                  data-name="Docs writer"
+                  data-state="wait"
+                  data-ask="docs"
+                  style="--d: -1.9s"
+                ></span>
+                <span
+                  data-boat
+                  data-flag="T"
+                  data-name="Tester"
+                  data-state="wait"
+                  data-ask="test"
+                  style="--d: -2.8s"
+                ></span>
+              </div>
+              <div class="sea__water"></div>
+              <div class="sea__wave"></div>
+            </div>
+            <div class="app sheet" data-inbox-card></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Fleet page ───────────────────────────────────────── -->
+      <section class="sec field f-black wide" id="fleet-page" data-toy="fleet">
+        <div class="wrap grid12">
+          <div class="wide__head">
+            <span class="status cond"><i data-pennant="shipped"></i>Shipped</span>
+            <h2 class="big">Fleet page</h2>
+          </div>
+          <div class="wide__copy">
+            <p class="lede">
+              See what every agent is doing at a glance. Stalled or stuck agents show up here, so
+              it's easy to keep things moving.
+            </p>
+            <div class="try">
+              <p data-try>Try it. Read the fleet by its pennants.</p>
+            </div>
+          </div>
+        </div>
+        <div class="wrap">
+          <div
+            class="fleet__filters"
+            role="group"
+            aria-label="Show agents by state"
+            data-fleet-filters
+          ></div>
+          <div class="sea fleet__sea" data-sea>
+            <div class="sea__row" data-fleet-row></div>
+            <div class="sea__water"></div>
+            <div class="sea__wave"></div>
+          </div>
+        </div>
+        <div class="wrap grid12">
+          <div class="fleet__sheet">
+            <div class="app sheet" data-fleet-card></div>
+          </div>
+          <p style="grid-column: 1 / 13; padding-top: 28px">
+            Every feature above has a definition of record, with acceptance criteria, in the
+            <a
+              class="link"
+              href="https://github.com/Jacksondr5/j5code/tree/j5/main/docs/j5/product"
+              target="_blank"
+              rel="noopener noreferrer"
+              >product docs</a
+            >.
+          </p>
+        </div>
+      </section>
+
+      <!-- ── On the horizon ───────────────────────────────────── -->
+      <section class="sec field f-blue" id="horizon">
+        <div class="wrap grid12">
+          <div class="hz__head">
+            <h2 class="big">On the horizon</h2>
+            <p class="lede">
+              These take your agents further: other people in front of your agents, and a fleet
+              that's easier to keep in view.
+            </p>
+          </div>
+          <article class="hz__item hz__a">
+            <span class="status cond"><i data-pennant="charted"></i>Charted</span>
+            <h3 class="mid">Share chats with others</h3>
+            <p>Put someone in front of your agent instead of copying its answers to them.</p>
+            <ul class="stack small" style="gap: 8px">
+              <li>A share link opens in the browser. Nothing to install.</li>
+              <li>Let them talk to your agent, or only watch what it says.</li>
+            </ul>
+          </article>
+          <article class="hz__item hz__b">
+            <span class="status cond"><i data-pennant="charted"></i>Charted</span>
+            <h3 class="mid">Collaborate with your whole team</h3>
+            <p>Share agents on a single server or project.</p>
+            <ul class="stack small" style="gap: 8px">
+              <li>Agents always know who's talking.</li>
+              <li>Tools to help you manage agents in a shared environment.</li>
+            </ul>
+          </article>
+          <article class="hz__item hz__c">
+            <span class="status cond"><i data-pennant="horizon"></i>Horizon</span>
+            <h3 class="mid">Better fleet management</h3>
+            <p>
+              Keep the right agents in front of you, while the background ones reach you when you
+              need them.
+            </p>
+          </article>
+        </div>
+        <div class="wrap">
+          <div class="sea hz__sea" data-sea aria-hidden="true">
+            <div class="hz__line">
+              <span class="cond">People signal by semaphore. They are never boats.</span>
+            </div>
+            <div class="dock"></div>
+            <span class="person" data-person="a" style="left: 10%"></span>
+            <span class="person" data-person="b" style="left: 18.5%"></span>
+            <span class="person" data-person="c" style="left: 27%"></span>
+            <div class="sea__row">
+              <span data-boat data-flag="A" data-state="run" style="--d: -1s"></span>
+              <span data-boat data-flag="M" data-state="wait" style="--d: -2.3s"></span>
+              <span data-boat data-flag="X" data-state="run" style="--d: -0.2s"></span>
+            </div>
+            <div class="sea__water"></div>
+            <div class="sea__wave"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Q&A ──────────────────────────────────────────────── -->
+      <section class="sec field" id="qa">
+        <div class="wrap">
+          <dl class="grid12">
+            <div class="qa__head">
+              <h2 class="sr">Q&amp;A</h2>
+              <span aria-hidden="true" style="display: contents"
+                ><i data-flag="Q"></i><span class="amp">&amp;</span><i data-flag="A"></i
+              ></span>
+              <span class="cond" aria-hidden="true">Quebec and Alfa. That spells Q&amp;A.</span>
+            </div>
+            <div class="qa__item">
+              <dt class="mid">Why did you build this?</dt>
+              <dd>
+                The existing tools were great with a single agent, but features for orchestrating
+                many were few and far between. So we forked the tool with the best starting point
+                and built what we wanted to see.
+              </dd>
+            </div>
+            <div class="qa__item">
+              <dt class="mid">Why is it called J5 Code?</dt>
+              <dd>
+                We wanted you to be able to install it next to T3 Code without the two colliding. A
+                separate app, workspace and server needed a different name. "J5" is the first and
+                last character of the original maintainer's GitHub username. Nothing special.
+              </dd>
+            </div>
+            <div class="qa__item">
+              <dt class="mid">Can I fork this and build my own thing?</dt>
+              <dd>Of course!</dd>
+            </div>
+            <div class="qa__item">
+              <dt class="mid">Will you contribute back to T3 Code?</dt>
+              <dd>
+                Gladly, following their
+                <a
+                  class="link"
+                  href="https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >contribution guide</a
+                >. In practice that means bug fixes. They've said they aren't taking new features
+                from outside right now, so we don't try to send ours upstream.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <!-- ── Take the helm ────────────────────────────────────── -->
+      <section class="field f-yellow cta" id="download">
+        <div class="wrap grid12 cta__grid" style="padding-top: clamp(56px, 8vw, 120px)">
+          <div class="cta__copy">
+            <h2 class="mega">Take the helm.</h2>
+            <p class="lede">
+              Free, MIT licensed, and a tracking fork of T3 Code. Bring the subscriptions you
+              already have.
+            </p>
+            <div class="cta__actions">
+              <a
+                class="btn"
+                data-download
+                href="https://github.com/Jacksondr5/j5code/releases"
+                style="--btn-shadow: var(--red)"
+                >Download for macOS</a
+              >
+              <div class="cmd">
+                <code id="install-cmd">curl -fsSL https://j5.codes/install.sh | sh</code>
+                <button type="button" data-copy="install-cmd">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect width="14" height="14" x="8" y="8" />
+                    <path d="M4 16V4h12" /></svg
+                  ><span>Copy</span>
+                </button>
+              </div>
+            </div>
+            <p class="small" style="max-width: 44em">
+              Apps for Apple Silicon Macs and Windows (beta). The installer puts a self-contained
+              server on macOS or Linux x64.
+              <a class="link" href="https://j5.codes/download">All download options</a>
+            </p>
+          </div>
+          <div class="cta__boat" aria-hidden="true">
+            <span data-boat data-flag="J" data-captain data-state="run" data-sea-solo></span>
+          </div>
+        </div>
+        <div class="sea cta__sea" data-sea aria-hidden="true">
+          <div class="sea__water"></div>
+          <div class="sea__wave"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot field f-black">
+      <div class="wrap foot__in">
+        <p class="small">
+          J5 Code is a tracking fork of
+          <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>.
+          <a
+            href="https://github.com/Jacksondr5/j5code/blob/j5/main/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            >MIT licensed</a
+          >.
+        </p>
+        <nav class="foot__links small" aria-label="Footer">
+          <a href="https://github.com/Jacksondr5/j5code" target="_blank" rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/Jacksondr5/j5code/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Releases</a
+          >
+          <a
+            href="https://github.com/Jacksondr5/j5code/blob/j5/main/docs/j5/user/install.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Install guide</a
+          >
+          <a href="https://j5.codes/download">Download</a>
+          <a href="https://t3.codes" target="_blank" rel="noopener noreferrer">T3 Code</a>
+          <a href="https://j5.codes/privacy-policy">Privacy</a>
+          <a href="https://j5.codes/legal">Legal</a>
+        </nav>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const ICONS = {
+          users:
+            '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+          "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+          "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+          pencil:
+            '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+          plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+          paperclip:
+            '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
+          "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+          "refresh-cw":
+            '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+          "arrow-up-right": '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+          "circle-check": '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+          inbox:
+            '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+          anchor:
+            '<path d="M12 6v16"/><path d="m19 13 2-1a9 9 0 0 1-18 0l2 1"/><path d="M9 11h6"/><circle cx="12" cy="4" r="2"/>',
+          check: '<path d="M20 6 9 17l-5-5"/>',
+          copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+          "link-2":
+            '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/>',
+          x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+          "trash-2":
+            '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+          bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+          "list-checks":
+            '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+        };
+        const MARKS = {
+          claude: {
+            viewBox: "0 0 256 257",
+            body: '<path fill="#d97757" d="m50.228 170.321 50.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0 125.796l.583-3.759 5.12-3.434 7.324.648 16.202 1.101 24.304 1.685 17.629 1.037 26.118 2.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758 7-7.713 9.397.649 2.398.648 9.527 7.323 20.35 15.75L94.817 91.9l3.889 3.24 1.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42 0 82.05 1.426l4.472 3.888 6.61 15.101 10.694 23.786 16.591 32.34 4.861 9.592 2.592 8.879.973 2.722h1.685v-1.556l1.36-18.211 2.528-22.36 2.463-28.776.843-8.1 4.018-9.722 7.971-5.25 6.222 2.981 5.12 7.324-.713 4.73-3.046 19.768-5.962 30.98-3.889 20.739h2.268l2.593-2.593 10.499-13.934 17.628-22.036 7.778-8.749 9.073-9.657 5.833-4.601h11.018l8.1 12.055-3.628 12.443-11.342 14.388-9.398 12.184-13.48 18.147-8.426 14.518.778 1.166 2.01-.194 30.46-6.481 16.462-2.982 19.637-3.37 8.88 4.148.971 4.213-3.5 8.62-20.998 5.184-24.628 4.926-36.682 8.685-.454.324.519.648 16.526 1.555 7.065.389h17.304l32.21 2.398 8.426 5.574 5.055 6.805-.843 5.184-12.962 6.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666 11.406 21.387 19.314 26.767 24.887 1.36 6.157-3.434 4.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73 6.935 25.017 37.59 1.296 11.536-1.814 3.76-6.481 2.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194 77.448-3.37 3.953-7.778 2.981-6.48-4.925-3.436-7.972 3.435-15.749 4.148-20.544 3.37-16.333 3.046-20.285 1.815-6.74-.13-.454-1.49.194-15.295 20.999-23.267 31.433-18.406 19.702-4.407 1.75-7.648-3.954.713-7.064 4.277-6.286 25.47-32.405 15.36-20.092 9.917-11.6-.065-1.686h-.583L44.07 198.125l-12.055 1.555-5.185-4.86.648-7.972 2.463-2.593 20.35-13.999-.064.065Z"/>',
+          },
+          openai: {
+            viewBox: "0 0 256 260",
+            body: '<path fill="currentColor" d="M239.184 106.203a64.716 64.716 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.716 64.716 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.665 64.665 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.767 64.767 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483Zm-97.56 136.338a48.397 48.397 0 0 1-31.105-11.255l1.535-.87 51.67-29.825a8.595 8.595 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601Zm-104.466-44.61a48.345 48.345 0 0 1-5.781-32.589l1.534.921 51.722 29.826a8.339 8.339 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803ZM23.549 85.38a48.499 48.499 0 0 1 25.58-21.333v61.39a8.288 8.288 0 0 0 4.195 7.316l62.874 36.272-21.845 12.636a.819.819 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405v.256Zm179.466 41.695-63.08-36.63L161.73 77.86a.819.819 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.544 8.544 0 0 0-4.4-7.213Zm21.742-32.69-1.535-.922-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.716.716 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391v.205ZM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87-51.67 29.825a8.595 8.595 0 0 0-4.246 7.367l-.051 72.697Zm11.868-25.58 28.138-16.217 28.188 16.218v32.434l-28.086 16.218-28.188-16.218-.052-32.434Z"/>',
+          },
+          github: {
+            viewBox: "0 0 16 16",
+            body: '<path d="M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z" fill="currentColor" fill-rule="evenodd"/>',
+          },
+        };
+        const HARNESS = {
+          "Claude Code": {
+            viewBox: "0 0 256 257",
+            body: '<path fill="#D97757" d="m50.228 170.321 50.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0 125.796l.583-3.759 5.12-3.434 7.324.648 16.202 1.101 24.304 1.685 17.629 1.037 26.118 2.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758 7-7.713 9.397.649 2.398.648 9.527 7.323 20.35 15.75L94.817 91.9l3.889 3.24 1.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42 0 82.05 1.426l4.472 3.888 6.61 15.101 10.694 23.786 16.591 32.34 4.861 9.592 2.592 8.879.973 2.722h1.685v-1.556l1.36-18.211 2.528-22.36 2.463-28.776.843-8.1 4.018-9.722 7.971-5.25 6.222 2.981 5.12 7.324-.713 4.73-3.046 19.768-5.962 30.98-3.889 20.739h2.268l2.593-2.593 10.499-13.934 17.628-22.036 7.778-8.749 9.073-9.657 5.833-4.601h11.018l8.1 12.055-3.628 12.443-11.342 14.388-9.398 12.184-13.48 18.147-8.426 14.518.778 1.166 2.01-.194 30.46-6.481 16.462-2.982 19.637-3.37 8.88 4.148.971 4.213-3.5 8.62-20.998 5.184-24.628 4.926-36.682 8.685-.454.324.519.648 16.526 1.555 7.065.389h17.304l32.21 2.398 8.426 5.574 5.055 6.805-.843 5.184-12.962 6.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666 11.406 21.387 19.314 26.767 24.887 1.36 6.157-3.434 4.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73 6.935 25.017 37.59 1.296 11.536-1.814 3.76-6.481 2.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194 77.448-3.37 3.953-7.778 2.981-6.48-4.925-3.436-7.972 3.435-15.749 4.148-20.544 3.37-16.333 3.046-20.285 1.815-6.74-.13-.454-1.49.194-15.295 20.999-23.267 31.433-18.406 19.702-4.407 1.75-7.648-3.954.713-7.064 4.277-6.286 25.47-32.405 15.36-20.092 9.917-11.6-.065-1.686h-.583L44.07 198.125l-12.055 1.555-5.185-4.86.648-7.972 2.463-2.593 20.35-13.999-.064.065Z"></path>',
+          },
+          Codex: {
+            viewBox: "0 0 256 260",
+            body: '<path fill="#fff" d="M239.184 106.203a64.716 64.716 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.716 64.716 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.665 64.665 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.767 64.767 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483Zm-97.56 136.338a48.397 48.397 0 0 1-31.105-11.255l1.535-.87 51.67-29.825a8.595 8.595 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601Zm-104.466-44.61a48.345 48.345 0 0 1-5.781-32.589l1.534.921 51.722 29.826a8.339 8.339 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803ZM23.549 85.38a48.499 48.499 0 0 1 25.58-21.333v61.39a8.288 8.288 0 0 0 4.195 7.316l62.874 36.272-21.845 12.636a.819.819 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405v.256Zm179.466 41.695-63.08-36.63L161.73 77.86a.819.819 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.544 8.544 0 0 0-4.4-7.213Zm21.742-32.69-1.535-.922-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.716.716 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391v.205ZM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87-51.67 29.825a8.595 8.595 0 0 0-4.246 7.367l-.051 72.697Zm11.868-25.58 28.138-16.217 28.188 16.218v32.434l-28.086 16.218-28.188-16.218-.052-32.434Z"></path>',
+          },
+          Cursor: {
+            viewBox: "0 0 466.73 532.09",
+            body: '<path class="cursor_light__st0" fill="#EDECEC" d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z"></path>',
+          },
+          Grok: {
+            viewBox: "0 0 24 24",
+            body: '<path fill="#F5F5F5" d="M9.26905 15.284L17.2479 9.36086C17.6391 9.07047 18.1981 9.18374 18.3845 9.63478C19.3655 12.0135 18.9272 14.8721 16.9755 16.8349C15.0238 18.7976 12.3082 19.228 9.8261 18.2477L7.1146 19.5102C11.0037 22.1834 15.7263 21.5223 18.6774 18.5525C21.0182 16.1985 21.7432 12.9897 21.0653 10.0961L21.0714 10.1023C20.0884 5.85143 21.3131 4.15233 23.8218 0.677913C23.8812 0.595532 23.9406 0.513151 24 0.428711L20.6987 3.74866V3.73836L9.267 15.2861" /> <path fill="#F5F5F5" d="M7.62249 16.7237C4.83113 14.0422 5.3124 9.89222 7.69417 7.49905C9.45541 5.72786 12.341 5.00497 14.86 6.06768L17.5653 4.81138C17.0779 4.45714 16.4533 4.07613 15.7365 3.80839C12.4966 2.46764 8.6178 3.13492 5.98413 5.78141C3.45081 8.32904 2.65415 12.2463 4.02219 15.5889C5.04412 18.0871 3.36889 19.8541 1.68137 21.6377C1.08337 22.2699 0.483318 22.9022 0 23.5716L7.62045 16.7257" />',
+          },
+          OpenCode: {
+            viewBox: "96 64 320 384",
+            body: '<path d="M320 224V352H192V224H320Z" fill="#5A5858"/><path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"/>',
+          },
+          Antigravity: {
+            img: "data:image/png;base64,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",
+          },
+        };
+        const $ = (s, r = document) => r.querySelector(s);
+        const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+        const wait = (ms) => new Promise((r) => setTimeout(r, reduced.matches ? 0 : ms));
+        const esc = (s) =>
+          s.replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+          );
+        const ico = (n, cls = "") =>
+          `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+        const mark = (n, cls = "") =>
+          `<svg class="ico ico--mark ${cls}" viewBox="${MARKS[n].viewBox}" fill="none" aria-hidden="true">${MARKS[n].body}</svg>`;
+
+        /* ── The International Code of Signals, drawn in a 60 by 60 box ── */
+        const K = {
+          r: "var(--red)",
+          y: "var(--yellow)",
+          b: "var(--blue)",
+          k: "var(--black)",
+          w: "var(--white)",
+        };
+        const rect = (x, y, w, h, c) =>
+          `<rect class="ink" x="${x}" y="${y}" width="${w}" height="${h}" fill="${K[c]}"/>`;
+        const poly = (pts, c) => `<polygon class="ink" points="${pts}" fill="${K[c]}"/>`;
+        const SQ = "0,0 60,0 60,60 0,60";
+        const SWALLOW = "0,0 60,0 44,30 60,60 0,60";
+        const SALTIRE =
+          "0,0 9,0 30,21 51,0 60,0 60,9 39,30 60,51 60,60 51,60 30,39 9,60 0,60 0,51 21,30 0,9";
+        const stripesH = (cols, sizes) => {
+          let y = 0;
+          return cols
+            .map((c, i) => {
+              const h = sizes ? sizes[i] : 60 / cols.length;
+              const s = rect(0, y, 60, h, c);
+              y += h;
+              return s;
+            })
+            .join("");
+        };
+        const stripesV = (cols) =>
+          cols.map((c, i) => rect((i * 60) / cols.length, 0, 60 / cols.length, 60, c)).join("");
+        const FLAGS = {
+          A: {
+            body: rect(0, 0, 30, 60, "w") + poly("30,0 60,0 44,30 60,60 30,60", "b"),
+            edge: SWALLOW,
+          },
+          B: { body: poly(SWALLOW, "r"), edge: SWALLOW },
+          C: { body: stripesH(["b", "w", "r", "w", "b"]) },
+          D: { body: stripesH(["y", "b", "y"], [15, 30, 15]) },
+          E: { body: stripesH(["b", "r"]) },
+          F: { body: rect(0, 0, 60, 60, "w") + poly("30,0 60,30 30,60 0,30", "r") },
+          G: { body: stripesV(["y", "b", "y", "b", "y", "b"]) },
+          H: { body: stripesV(["w", "r"]) },
+          I: {
+            body:
+              rect(0, 0, 60, 60, "y") +
+              `<circle class="ink" cx="30" cy="30" r="14" fill="${K.k}"/>`,
+          },
+          J: { body: stripesH(["b", "w", "b"]) },
+          K: { body: stripesV(["y", "b"]) },
+          L: {
+            body:
+              rect(0, 0, 30, 30, "y") +
+              rect(30, 0, 30, 30, "k") +
+              rect(0, 30, 30, 30, "k") +
+              rect(30, 30, 30, 30, "y"),
+          },
+          M: { body: rect(0, 0, 60, 60, "b") + poly(SALTIRE, "w") },
+          N: {
+            body: Array.from({ length: 16 }, (_, i) =>
+              rect(
+                (i % 4) * 15,
+                Math.floor(i / 4) * 15,
+                15,
+                15,
+                (i + Math.floor(i / 4)) % 2 ? "w" : "b",
+              ),
+            ).join(""),
+          },
+          O: { body: poly("0,0 60,0 60,60", "r") + poly("0,0 0,60 60,60", "y") },
+          P: { body: rect(0, 0, 60, 60, "b") + rect(20, 20, 20, 20, "w") },
+          Q: { body: rect(0, 0, 60, 60, "y") },
+          R: {
+            body: rect(0, 0, 60, 60, "r") + rect(24, 0, 12, 60, "y") + rect(0, 24, 60, 12, "y"),
+          },
+          S: { body: rect(0, 0, 60, 60, "w") + rect(20, 20, 20, 20, "b") },
+          T: { body: stripesV(["r", "w", "b"]) },
+          U: {
+            body:
+              rect(0, 0, 30, 30, "r") +
+              rect(30, 0, 30, 30, "w") +
+              rect(0, 30, 30, 30, "w") +
+              rect(30, 30, 30, 30, "r"),
+          },
+          V: { body: rect(0, 0, 60, 60, "w") + poly(SALTIRE, "r") },
+          W: {
+            body: rect(0, 0, 60, 60, "b") + rect(10, 10, 40, 40, "w") + rect(20, 20, 20, 20, "r"),
+          },
+          X: {
+            body: rect(0, 0, 60, 60, "w") + rect(24, 0, 12, 60, "b") + rect(0, 24, 60, 12, "b"),
+          },
+          Z: {
+            body:
+              poly("0,0 30,30 0,60", "k") +
+              poly("0,0 60,0 30,30", "y") +
+              poly("60,0 60,60 30,30", "b") +
+              poly("0,60 60,60 30,30", "r"),
+          },
+        };
+        const flagInner = (L) =>
+          `${FLAGS[L].body}<polygon class="edge" points="${FLAGS[L].edge || SQ}"/>`;
+        const flagSVG = (L, cls = "") =>
+          `<svg class="flag ${cls}" viewBox="-2 -2 64 64" width="40" height="40" aria-hidden="true">${flagInner(L)}</svg>`;
+
+        /* Pennants, in a 90 by 40 box. */
+        const taper = (x) => (x * 12) / 90;
+        const PENNANTS = {
+          5: {
+            body: poly("0,0 45,6 45,34 0,40", "y") + poly("45,6 90,12 90,28 45,34", "b"),
+            edge: "0,0 90,12 90,28 0,40",
+          },
+          answer: {
+            body: ["r", "w", "r", "w", "r"]
+              .map((c, i) => {
+                const a = i * 18,
+                  b = a + 18;
+                return poly(
+                  `${a},${taper(a)} ${b},${taper(b)} ${b},${40 - taper(b)} ${a},${40 - taper(a)}`,
+                  c,
+                );
+              })
+              .join(""),
+            edge: "0,0 90,12 90,28 0,40",
+          },
+          broad: {
+            body:
+              poly("0,0 90,6 70,20 90,34 0,40", "w") +
+              rect(0, 16, 70, 8, "r") +
+              poly("22,1.5 32,2.2 32,37.8 22,38.5", "r"),
+            edge: "0,0 90,6 70,20 90,34 0,40",
+          },
+          run: { body: poly("0,0 90,20 0,40", "b"), edge: "0,0 90,20 0,40" },
+          wait: { body: poly("0,0 90,20 0,40", "y"), edge: "0,0 90,20 0,40" },
+          alarm: { body: poly("0,0 90,20 0,40", "r"), edge: "0,0 90,20 0,40" },
+          idle: { body: poly("0,0 90,20 0,40", "w"), edge: "0,0 90,20 0,40" },
+        };
+        const BURGEE = "2,2 70,2 54,20 70,38 2,38";
+        const STATUS = {
+          shipped: `<polygon points="${BURGEE}" fill="currentColor" stroke="currentColor" stroke-width="3"/>`,
+          charted: `<polygon points="2,2 32,2 32,38 2,38" fill="currentColor"/><polygon points="${BURGEE}" fill="none" stroke="currentColor" stroke-width="3"/>`,
+          horizon: `<polygon points="${BURGEE}" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="7 5"/>`,
+        };
+        const pennantSVG = (k, cls = "") =>
+          STATUS[k]
+            ? `<svg class="flag ${cls}" viewBox="0 0 72 40" width="36" height="20" aria-hidden="true">${STATUS[k]}</svg>`
+            : `<svg class="flag flag--pennant ${cls}" viewBox="-2 -2 94 44" width="60" height="28" aria-hidden="true">${PENNANTS[k].body}<polygon class="edge" points="${PENNANTS[k].edge}"/></svg>`;
+
+        /* ── Boats: a block hull, a mast, a sail that is a signal flag, a state pennant at the masthead ── */
+        const HULLS = {
+          light: `<polygon class="hull" points="18,114 102,114 90,140 30,140"/>`,
+          std: `<polygon class="hull" points="4,114 116,114 100,144 20,144"/>`,
+          heavy: `<rect class="hull" x="4" y="97" width="22" height="18"/><polygon class="hull" points="0,114 120,114 106,148 14,148"/>`,
+          captain: `<polygon class="hull" points="0,114 120,114 104,148 16,148"/><polygon class="band" points="9,121 111,121 108,128 12,128"/>`,
+        };
+        function boatSVG({ flag, captain, hull }) {
+          const h = captain ? "captain" : hull || "std";
+          return `<svg viewBox="0 0 120 150" aria-hidden="true"><g class="rig">
+    <rect class="mast" x="57" y="${captain ? 0 : 20}" width="6" height="${captain ? 114 : 94}"/>
+    ${captain ? `<g transform="translate(63 1) scale(0.56 0.5)">${PENNANTS.broad.body}<polygon class="edge" points="${PENNANTS.broad.edge}"/></g>` : ""}
+    <g class="pen"><polygon points="63,23 112,34 63,45"/></g>
+    <g transform="translate(27 48) scale(1.1)"><g class="sail flag">${flagInner(flag)}</g></g>
+  </g>${HULLS[h]}</svg>`;
+        }
+        function makeBoat(ph) {
+          const btn = ph.hasAttribute("data-btn");
+          const el = document.createElement(btn ? "button" : "span");
+          el.className = `boat ${ph.className}`.trim();
+          el.style.cssText = ph.style.cssText;
+          for (const [k, v] of Object.entries(ph.dataset))
+            if (k !== "boat" && k !== "btn") el.dataset[k] = v;
+          const name = ph.dataset.name;
+          if (btn) {
+            el.type = "button";
+            el.setAttribute("aria-pressed", "false");
+            el.setAttribute("aria-label", name);
+          }
+          el.innerHTML =
+            boatSVG({
+              flag: ph.dataset.flag,
+              captain: ph.hasAttribute("data-captain"),
+              hull: ph.dataset.hull,
+            }) +
+            (name ? `<span class="boat__name cond">${name}</span>` : "") +
+            `<span class="boat__hoist"></span>`;
+          ph.replaceWith(el);
+          return el;
+        }
+        function redraw(el, opts) {
+          Object.assign(el.dataset, opts);
+          el.querySelector("svg").outerHTML = boatSVG({
+            flag: el.dataset.flag,
+            captain: "captain" in el.dataset,
+            hull: el.dataset.hull,
+          });
+        }
+        async function setState(el, state) {
+          if (el.dataset.state === state) return;
+          el.classList.add("lower");
+          await wait(230);
+          el.dataset.state = state;
+          el.classList.remove("lower");
+          el.classList.add("heel");
+          setTimeout(() => el.classList.remove("heel"), 560);
+        }
+        function hoist(el, html) {
+          const h = el.querySelector(".boat__hoist");
+          if (html) {
+            h.innerHTML = html;
+            requestAnimationFrame(() => h.classList.add("up"));
+          } else h.classList.remove("up");
+        }
+        async function fly(sea, from, to, html) {
+          if (reduced.matches) return;
+          const s = sea.getBoundingClientRect(),
+            a = from.getBoundingClientRect(),
+            b = to.getBoundingClientRect();
+          const tok = document.createElement("span");
+          tok.className = "tok";
+          tok.innerHTML = html;
+          sea.append(tok);
+          const p = (r) => [
+            r.left - s.left + r.width / 2 - 15,
+            Math.max(4, r.top - s.top + r.height * 0.08),
+          ];
+          const [ax, ay] = p(a),
+            [bx, by] = p(b);
+          await tok.animate(
+            [
+              { transform: `translate(${ax}px,${ay}px)` },
+              {
+                transform: `translate(${(ax + bx) / 2}px,${Math.max(2, Math.min(ay, by) - 16)}px)`,
+                offset: 0.5,
+              },
+              { transform: `translate(${bx}px,${by}px)` },
+            ],
+            { duration: 700, easing: "cubic-bezier(0.5, 0, 0.3, 1)" },
+          ).finished;
+          tok.remove();
+        }
+
+        /* Hydrate the placeholders. */
+        for (const el of $$("[data-flag]:not([data-boat])"))
+          el.outerHTML = flagSVG(el.dataset.flag);
+        for (const el of $$("[data-pennant]")) el.outerHTML = pennantSVG(el.dataset.pennant);
+        for (const el of $$("[data-mark]"))
+          el.outerHTML = `<svg viewBox="${MARKS[el.dataset.mark].viewBox}" fill="currentColor" aria-hidden="true">${MARKS[el.dataset.mark].body.replace(/fill="[^"]*"/g, "")}</svg>`;
+        for (const el of $$("[data-boat]")) makeBoat(el);
+
+        /* People signal by semaphore. They are drawn as people, never as boats. */
+        const semaphore = (l, r) => {
+          const arm = (deg, side) =>
+            `<g transform="rotate(${deg} 27 34)"><rect x="25" y="6" width="4" height="28" fill="${K.k}"/><g transform="translate(${side < 0 ? 9 : 29} 0)"><polygon points="0,0 16,0 16,14" fill="${K.r}"/><polygon points="0,0 0,14 16,14" fill="${K.y}"/><rect width="16" height="14" fill="none" stroke="${K.k}" stroke-width="2"/></g></g>`;
+          return `<svg viewBox="-16 -8 86 108" aria-hidden="true" style="overflow:visible;width:100%;height:auto">${arm(l, -1)}${arm(r, 1)}<circle cx="27" cy="18" r="10" fill="${K.k}"/><polygon points="14,32 40,32 44,74 10,74" fill="${K.k}"/><rect x="14" y="74" width="9" height="24" fill="${K.k}"/><rect x="31" y="74" width="9" height="24" fill="${K.k}"/><rect x="16" y="44" width="22" height="6" fill="${K.w}"/></svg>`;
+        };
+        const POSES = { a: [-135, 45], b: [-90, 90], c: [-45, 135] };
+        for (const el of $$("[data-person]")) el.innerHTML = semaphore(...POSES[el.dataset.person]);
+
+        /* Harness marks. */
+        const TESTED = ["Claude Code", "Codex", "Cursor", "Antigravity"];
+        $("[data-marks]").innerHTML = Object.entries(HARNESS)
+          .map(
+            ([name, m]) =>
+              `<li class="${TESTED.includes(name) ? "tested" : ""}" title="${name}">${m.img ? `<img src="${m.img}" alt="${name}" style="width:58%;height:58%">` : `<svg viewBox="${m.viewBox}" role="img" aria-label="${name}">${m.body}</svg>`}</li>`,
+          )
+          .join("");
+        $("[data-mark-names]").innerHTML = Object.keys(HARNESS)
+          .map((n) => `<span>${n}</span>`)
+          .join("");
+
+        /* Continuous motion runs only while its scene is on screen and the tab is visible. */
+        const seas = $$("[data-sea]");
+        const onScreen = new Set();
+        const liveUpdate = () => {
+          for (const s of seas)
+            s.classList.toggle("live", onScreen.has(s) && !document.hidden && !reduced.matches);
+        };
+        const io = new IntersectionObserver((es) => {
+          for (const e of es) e.isIntersecting ? onScreen.add(e.target) : onScreen.delete(e.target);
+          liveUpdate();
+        });
+        seas.forEach((s) => io.observe(s));
+        document.addEventListener("visibilitychange", liveUpdate);
+        reduced.addEventListener("change", liveUpdate);
+        const seenIO = new IntersectionObserver(
+          (es) => {
+            for (const e of es)
+              if (e.isIntersecting) {
+                e.target.classList.add("seen");
+                seenIO.unobserve(e.target);
+              }
+          },
+          { threshold: 0.25 },
+        );
+        $$("[data-toy]").forEach((t) => seenIO.observe(t));
+        requestAnimationFrame(() => document.body.classList.add("load"));
+
+        const used = (el) => el && el.removeAttribute("data-hot");
+        const toy = (name) => {
+          const root = $(`[data-toy="${name}"]`);
+          const reset = $("[data-reset]", root);
+          return {
+            root,
+            reset,
+            touched: () => reset && (reset.hidden = false),
+            tryLine: $("[data-try]", root),
+          };
+        };
+
+        /* ── The Crew proposal card (CrewProposalCard, CrewProposalMemberRow) ── */
+        const SEATS = [
+          {
+            seat: "builder",
+            name: "Builder",
+            mark: "claude",
+            model: "Sonnet 5.5",
+            level: "Medium",
+          },
+          {
+            seat: "reviewer",
+            name: "Reviewer",
+            mark: "openai",
+            model: "GPT-6.2-Sol",
+            level: "High",
+          },
+          { seat: "sitter", name: "Sitter", mark: "claude", model: "Haiku 5.5", level: "Low" },
+        ];
+        const MODELS = [
+          { model: "Haiku 5.5", mark: "claude", level: "Low", hull: "light" },
+          { model: "Sonnet 5.5", mark: "claude", level: "Medium", hull: "std" },
+          { model: "Opus 5.5", mark: "claude", level: "High", hull: "heavy" },
+          { model: "GPT-6.2-Sol", mark: "openai", level: "High", hull: "std" },
+        ];
+        const hullOf = (model) => MODELS.find((m) => m.model === model).hull;
+        function crewCard({ brief, reasons, seats = SEATS, alone, edit }) {
+          return `<div class="crewp__card ${alone ? "crewp__card--alone" : ""} in" data-crew-card>
+    <div class="crewp__header">${ico("users", "ico-3 t-muted")}<span>Crew proposal</span><span class="crewp__count tnum">${seats.length} members</span><span></span></div>
+    <div class="crewp__content">
+      <p class="crewp__brief">${brief}</p>
+      <ul class="crewp__members">${seats
+        .map(
+          (m, i) => `<li data-seat="${m.seat}">
+        <span class="crewp__mark" data-crew-mark>${mark(m.mark)}</span>
+        <div class="crewp__who"><p class="crewp__line"><b>${m.name}</b><span class="t-muted" data-crew-runtime>${m.model} · ${m.level} · Full access</span></p><p class="crewp__reason">${reasons[i]}</p></div>
+        ${edit ? `<div class="crewp__tools"><button type="button" class="btn-a btn-a--ghost btn-a--icon-xs" aria-label="Change ${m.name}'s model" aria-haspopup="listbox" aria-expanded="false" data-crew-edit ${i === 0 ? "data-hot" : ""}>${ico("pencil")}</button></div>` : ""}
+      </li>`,
+        )
+        .join("")}</ul>
+      <div class="crewp__footer"><button type="button" class="btn-a btn-a--outline btn-a--sm" data-crew-decline>Decline</button><button type="button" class="crewp__approve" data-crew-approve ${edit ? "" : "data-hot"}>Approve Crew</button></div>
+    </div>
+  </div>`;
+        }
+
+        /* ── Hero: send a goal, get a proposal, approve it ── */
+        {
+          const T = toy("hero");
+          const log = $("[data-hero-log]"),
+            dock = $("[data-hero-dock]"),
+            title = $("[data-hero-title]"),
+            project = $("[data-hero-project]");
+          const sea = $("[data-hero-sea]"),
+            caption = $("[data-hero-caption]");
+          const captain = $(".boat--captain", sea);
+          const GOALS = [
+            {
+              chip: "Redraw the tide chart",
+              project: "harbor-map",
+              title: "Tide chart redesign",
+              text: "Put a Crew on the tide chart redesign. I want a second pair of eyes on the result.",
+              brief:
+                "Redraw the tide chart so tomorrow's high and low water read at a glance. Leave the CSV export alone: the harbour office still reads it every morning.",
+              reasons: [
+                "Builds the new tide chart in its own worktree.",
+                "Checks keyboard access, empty days and narrow layouts.",
+                "Opens the pull request, watches CI and triages failures.",
+              ],
+            },
+            {
+              chip: "Add CSV export to invoices",
+              project: "invoice-app",
+              title: "Invoice CSV export",
+              text: "Put a Crew on a CSV export for the invoice list. It needs a review before it merges.",
+              brief:
+                "Add a CSV export to the invoice list. Keep the column order the accountants already use, and test it with ten thousand rows.",
+              reasons: [
+                "Writes the exporter and its tests.",
+                "Reviews the export for column order, escaping and large files.",
+                "Opens the pull request, watches CI and triages failures.",
+              ],
+            },
+            {
+              chip: "Fix the flaky sync test",
+              project: "todo-app",
+              title: "Flaky sync test",
+              text: "The sync test fails about one run in five. Put a Crew on finding out why and fixing it.",
+              brief:
+                "Find why the sync test fails one run in five and fix the cause. Do not add a retry.",
+              reasons: [
+                "Reproduces the failure, then fixes the cause.",
+                "Checks that the fix removes the race and adds no retry.",
+                "Runs the suite twenty times and reports the result.",
+              ],
+            },
+          ];
+          let goal = null,
+            typing = 0;
+          const composer = () => `<div class="composer-a">
+      <textarea id="hero-prompt" rows="2" placeholder="Ask anything. @ files, $ skills, / commands" aria-label="Message the Captain"></textarea>
+      <div class="composer-a__controls"><span class="composer-a__attach">${ico("paperclip")}</span><span class="composer-a__model">${mark("claude")}Sonnet 5.5<span class="t-muted">Medium</span></span><button type="button" class="composer-a__send" aria-label="Send" disabled data-hero-send>${ico("arrow-up", "ico-35")}</button></div>
+    </div>`;
+          const input = () => $("#hero-prompt"),
+            send = () => $("[data-hero-send]");
+          function idle() {
+            goal = null;
+            typing++;
+            title.textContent = "New thread";
+            project.textContent = "harbor-map";
+            log.innerHTML = `<div class="goals"><p>What should the fleet do?</p>${GOALS.map((g, i) => `<button type="button" class="btn-a btn-a--outline btn-a--sm" data-goal="${i}" ${i === 0 ? "data-hot" : ""}>${g.chip}</button>`).join("")}</div>`;
+            dock.innerHTML = composer();
+            sea.classList.remove("launched");
+            hoist(captain, null);
+            setState(captain, "idle");
+            caption.textContent = "One boat, one agent. The Captain is waiting for a goal.";
+            T.tryLine.textContent = "Try it. Pick a goal, send it, then approve the Crew.";
+            T.reset.hidden = true;
+          }
+          const sync = () => {
+            const ready = input().value.trim().length > 0;
+            send().disabled = !ready;
+            ready ? send().setAttribute("data-hot", "") : used(send());
+          };
+          async function type(text) {
+            const mine = ++typing,
+              el = input();
+            el.value = "";
+            for (let i = 1; i <= text.length; i++) {
+              if (mine !== typing) return;
+              el.value = text.slice(0, i);
+              if (!reduced.matches && i % 2 === 0) await new Promise((r) => setTimeout(r, 12));
+            }
+            sync();
+            send().focus({ preventScroll: true });
+          }
+          async function submit() {
+            const text = input().value.trim();
+            if (!text) return;
+            typing++;
+            const g =
+              goal && text === goal.text
+                ? goal
+                : {
+                    project: "harbor-map",
+                    title: text.length > 34 ? `${text.slice(0, 32)}…` : text,
+                    brief: esc(text),
+                    reasons: [
+                      "Builds the change in its own worktree.",
+                      "Reviews the result on a different model from the one that wrote it.",
+                      "Opens the pull request, watches CI and triages failures.",
+                    ],
+                  };
+            title.textContent = g.title;
+            project.textContent = g.project;
+            log.innerHTML = `<p class="bubble-a in">${esc(text)}</p>`;
+            dock.innerHTML = composer();
+            T.touched();
+            T.tryLine.textContent = "The Captain is thinking it over.";
+            await wait(650);
+            log.insertAdjacentHTML(
+              "beforeend",
+              `<p class="reply-a in">I've proposed a Crew of three: one to build it, one to review it, and one to sit on the pull request. Approve the roster and I'll hand out the first assignments.</p>`,
+            );
+            dock.insertAdjacentHTML("afterbegin", crewCard({ brief: g.brief, reasons: g.reasons }));
+            setState(captain, "wait");
+            hoist(captain, flagSVG("Q"));
+            caption.textContent = "The Captain flies Quebec: it has a roster and wants your yes.";
+            T.tryLine.textContent = "Approve the Crew, or decline it.";
+          }
+          async function decide(yes) {
+            $("[data-crew-card]", dock)?.remove();
+            hoist(captain, flagSVG(yes ? "C" : "N"));
+            if (yes) {
+              log.insertAdjacentHTML(
+                "beforeend",
+                `<p class="notice-a in">${ico("users", "ico-35")}<span>Crew approved · 3 members</span></p><p class="reply-a in">The roster is approved. Builder has the first assignment, and I'll tell you when the pull request is ready.</p>`,
+              );
+              setState(captain, "run");
+              sea.classList.add("launched");
+              caption.textContent =
+                "Charlie means yes. Builder, Reviewer and Sitter are under way, and the Captain reports to you.";
+              T.tryLine.textContent = "Three boats put to sea. That's a Crew.";
+            } else {
+              log.insertAdjacentHTML(
+                "beforeend",
+                `<p class="notice-a in">${ico("users", "ico-35")}<span>Crew proposal · roster declined</span></p><p class="reply-a in">Understood. Nobody starts. Tell me what to change and I'll propose a new roster.</p>`,
+              );
+              setState(captain, "idle");
+              caption.textContent = "November means no. Nobody sailed.";
+              T.tryLine.textContent = "Declined. Nobody starts without your yes.";
+            }
+            sea.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "nearest" });
+          }
+          T.root.addEventListener("click", (e) => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            if (b.dataset.goal) {
+              goal = GOALS[+b.dataset.goal];
+              $$("[data-goal]", log).forEach(used);
+              type(goal.text);
+            } else if (b.matches("[data-hero-send]")) submit();
+            else if (b.matches("[data-crew-approve]")) decide(true);
+            else if (b.matches("[data-crew-decline]")) decide(false);
+            else if (b === T.reset) {
+              idle();
+              $("[data-goal]", log).focus({ preventScroll: true });
+            }
+          });
+          T.root.addEventListener("input", (e) => {
+            if (e.target.id === "hero-prompt") {
+              typing++;
+              sync();
+            }
+          });
+          T.root.addEventListener("keydown", (e) => {
+            if (e.target.id === "hero-prompt" && e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          });
+          idle();
+        }
+
+        /* ── Agent-to-agent messaging: pick a sender, then a receiver ── */
+        {
+          const T = toy("a2a");
+          const sea = $(".a2a__sea"),
+            log = $("[data-a2a-log]"),
+            title = $("[data-a2a-title]");
+          const boats = $$(".boat", sea);
+          const LINES = {
+            "Builder>Reviewer": [
+              "The tide chart is ready on branch tide-chart. Can you check keyboard access before I open the pull request?",
+              "Arrow keys work across the whole chart. One gap: the low-water marks have no labels. The details are in my review.",
+            ],
+            "Builder>Sitter": [
+              "Pull request #42 is open. Can you watch CI and tell me if a check fails?",
+              "Watching it. Lint and unit tests have passed, and the browser tests are still running.",
+            ],
+            "Reviewer>Builder": [
+              "Two findings on the chart: an empty day crashes the tooltip, and the legend overlaps at 390 wide. Can you fix both?",
+              "Both fixed in 3f2a9c1, with a test for the empty day. Ready for another look.",
+            ],
+            "Reviewer>Sitter": [
+              "My review passed. Is CI green on the latest commit?",
+              "Green on 3f2a9c1. All four checks passed.",
+            ],
+            "Sitter>Builder": [
+              "The lint check failed on tide-chart. Can you take it?",
+              "Fixed. It was an unused import in the legend.",
+            ],
+            "Sitter>Reviewer": [
+              "A review bot left two comments on the pull request. Can you triage them?",
+              "One was real and is fixed. The other is a false positive, and I replied on the pull request to say why.",
+            ],
+          };
+          let from = null,
+            busy = false,
+            run = 0;
+          const empty = () => {
+            log.innerHTML = `<p class="reply-a t-muted">No messages yet. When another agent writes to this one, the message lands here, in its thread.</p>`;
+          };
+          function reset() {
+            run++;
+            from = null;
+            busy = false;
+            boats.forEach((b, i) => {
+              b.setAttribute("aria-pressed", "false");
+              hoist(b, null);
+              i === 0 ? b.setAttribute("data-hot", "") : used(b);
+            });
+            title.textContent = "Reviewer";
+            empty();
+            T.tryLine.textContent = "Try it. Pick a boat, then pick the one it should ask.";
+            T.reset.hidden = true;
+          }
+          async function exchange(a, b) {
+            const mine = ++run;
+            busy = true;
+            T.touched();
+            const an = a.dataset.name,
+              bn = b.dataset.name,
+              [ask, answer] = LINES[`${an}>${bn}`];
+            title.textContent = bn;
+            T.tryLine.textContent = `${an} asks ${bn}.`;
+            log.innerHTML = `<p class="author-a in">${ico("bot", "ico-35")}<b>${an}</b><span class="badge-a badge-a--sm badge-a--warning" data-a2a-badge>Expects reply</span></p><p class="bubble-a in">${ask}</p>`;
+            await fly(sea, a, b, flagSVG("K"));
+            if (mine !== run) return;
+            hoist(b, pennantSVG("answer"));
+            await wait(1100);
+            if (mine !== run) return;
+            log.insertAdjacentHTML("beforeend", `<p class="reply-a in">${answer}</p>`);
+            const badge = $("[data-a2a-badge]", log);
+            badge.textContent = "Replied";
+            badge.className = "badge-a badge-a--sm badge-a--success";
+            await fly(sea, b, a, pennantSVG("answer"));
+            if (mine !== run) return;
+            hoist(a, null);
+            hoist(b, null);
+            a.setAttribute("aria-pressed", "false");
+            from = null;
+            busy = false;
+            T.tryLine.textContent = `${bn} replied, and the ask is closed. Pick another pair.`;
+          }
+          sea.addEventListener("click", (e) => {
+            const b = e.target.closest("button.boat");
+            if (!b || busy) return;
+            boats.forEach(used);
+            if (!from) {
+              from = b;
+              b.setAttribute("aria-pressed", "true");
+              hoist(b, flagSVG("K"));
+              T.touched();
+              T.tryLine.textContent = `${b.dataset.name} hoists Kilo. Now pick who it should ask.`;
+            } else if (from === b) {
+              from = null;
+              b.setAttribute("aria-pressed", "false");
+              hoist(b, null);
+              T.tryLine.textContent = "Pick a boat, then pick the one it should ask.";
+            } else exchange(from, b);
+          });
+          T.reset.addEventListener("click", () => {
+            reset();
+            boats[0].focus({ preventScroll: true });
+          });
+          reset();
+        }
+
+        /* ── Cross-server A2A: link two machines and messages cross ── */
+        {
+          const T = toy("xs");
+          const sea = $(".xs__sea"),
+            btn = $("[data-xs-toggle]"),
+            desc = $("[data-xs-desc]"),
+            ledger = $("[data-xs-ledger]"),
+            emptyLine = $("[data-xs-empty]");
+          const L = $(".boat--l", sea),
+            R = $(".boat--r", sea);
+          $("[data-xs-bunting]").innerHTML = [..."LINKED"]
+            .map((c, i, all) => {
+              const t = 0.06 + (0.88 * (i + 0.5)) / all.length;
+              return flagSVG(c).replace(
+                "<svg ",
+                `<svg style="--i:${i};--sag:${Math.round(2 + 80 * t * (1 - t) * 0.62)}px" `,
+              );
+            })
+            .join("");
+          const SCRIPT = [
+            [
+              L,
+              R,
+              "Builder",
+              "on harbor-vm, to Tester on studio-mac",
+              "Run the iOS build for the tide chart.",
+            ],
+            [
+              R,
+              L,
+              "Tester",
+              "on studio-mac, to Builder on harbor-vm",
+              "The build passed on the simulator. Two screenshots attached.",
+            ],
+            [
+              L,
+              R,
+              "Builder",
+              "on harbor-vm, to Tester on studio-mac",
+              "Open the share sheet and try the CSV export.",
+            ],
+            [
+              R,
+              L,
+              "Tester",
+              "on studio-mac, to Builder on harbor-vm",
+              "The share sheet works. The file name is missing its date.",
+            ],
+          ];
+          let linked = false,
+            run = 0,
+            step = 0;
+          const line = ([, , who, where, text]) =>
+            `<li class="in">${ico("bot")}<span><b>${who}</b> <span class="where">${where}</span><br>${text}</span></li>`;
+          async function loop() {
+            const mine = ++run;
+            await wait(900);
+            while (linked && mine === run) {
+              if (!sea.classList.contains("live") && !reduced.matches) {
+                await new Promise((r) => setTimeout(r, 600));
+                continue;
+              }
+              const s = SCRIPT[step % SCRIPT.length];
+              hoist(s[0], flagSVG("K"));
+              await fly(sea, s[0], s[1], flagSVG("K"));
+              if (mine !== run) return;
+              hoist(s[0], null);
+              hoist(s[1], pennantSVG("answer"));
+              ledger.insertAdjacentHTML("beforeend", line(s));
+              while (ledger.children.length > 2) ledger.firstElementChild.remove();
+              step++;
+              if (reduced.matches && step >= 2) return;
+              await wait(2300);
+              hoist(s[1], null);
+            }
+          }
+          function set(on, fresh) {
+            linked = on;
+            run++;
+            T.root.classList.toggle("linked", on);
+            [L, R].forEach((b) => hoist(b, null));
+            btn.textContent = on ? "Remove link" : "Link machines";
+            btn.className = on ? "btn-a btn-a--outline" : "btn-a btn-a--primary";
+            desc.textContent = on
+              ? "Linked. Agents on each machine can message agents on the other, and use its tools."
+              : fresh
+                ? "Not linked. Agents on one can't reach agents on the other."
+                : "Link removed. Messages still waiting were cancelled, and each agent was told.";
+            ledger.hidden = !on;
+            emptyLine.hidden = on;
+            emptyLine.textContent = fresh
+              ? "Builder needs an iOS build. Only studio-mac has Xcode, and there's no way across yet."
+              : "The bunting is down. Nothing crosses until the machines are linked again.";
+            T.tryLine.textContent = on
+              ? "The bunting spells LINKED. Messages are crossing."
+              : fresh
+                ? "Try it. Link the two machines."
+                : "Link them again, or start over.";
+            if (on) {
+              ledger.innerHTML = "";
+              step = 0;
+              loop();
+            }
+          }
+          btn.addEventListener("click", () => {
+            used(btn);
+            T.touched();
+            set(!linked, false);
+          });
+          T.reset.addEventListener("click", () => {
+            set(false, true);
+            btn.setAttribute("data-hot", "");
+            T.reset.hidden = true;
+            btn.focus({ preventScroll: true });
+          });
+        }
+
+        /* ── Personas: build one ── */
+        {
+          const T = toy("pers");
+          const row = $("[data-pers-row]"),
+            card = $("[data-pers-card]"),
+            note = $("[data-pers-note]");
+          const WHO = [
+            {
+              id: "reviewer",
+              label: "Careful reviewer",
+              flag: "R",
+              flagName: "Romeo",
+              text: "Reads every diff twice. Reports what it finds and never fixes it quietly.",
+            },
+            {
+              id: "builder",
+              label: "Fast builder",
+              flag: "B",
+              flagName: "Bravo",
+              text: "Ships the smallest change that works, with a test beside it.",
+            },
+            {
+              id: "explainer",
+              label: "Patient explainer",
+              flag: "E",
+              flagName: "Echo",
+              text: "Answers in plain words and shows its working.",
+            },
+          ];
+          const ACCESS = [
+            {
+              id: "supervised",
+              label: "Supervised",
+              len: 0.5,
+              text: "asks before commands and file changes",
+            },
+            {
+              id: "edits",
+              label: "Auto-accept edits",
+              len: 0.85,
+              text: "edits freely, asks before other actions",
+            },
+            {
+              id: "full",
+              label: "Full access",
+              len: 1.3,
+              text: "runs commands and edits without asking",
+            },
+          ];
+          const HULL_WORDS = {
+            light: "A light hull, quick and cheap to run",
+            std: "A standard hull for everyday work",
+            heavy: "A heavy hull for the hard problems",
+          };
+          const START = { who: "reviewer", model: "Sonnet 5.5", access: "supervised" };
+          let state = { ...START };
+          const groups = {
+            who: WHO.map((w) => [w.id, w.label]),
+            model: MODELS.map((m) => [m.model, m.model]),
+            access: ACCESS.map((a) => [a.id, a.label]),
+          };
+          for (const [g, opts] of Object.entries(groups))
+            $(`[data-pers-group="${g}"]`).innerHTML = opts
+              .map(
+                ([id, label]) =>
+                  `<button type="button" data-v="${id}" aria-pressed="false">${label}</button>`,
+              )
+              .join("");
+          row.innerHTML = `<span data-boat data-flag="R" data-state="run"></span>`;
+          const boat = makeBoat($("[data-boat]", row));
+          function paint(changed) {
+            const w = WHO.find((x) => x.id === state.who),
+              m = MODELS.find((x) => x.model === state.model),
+              a = ACCESS.find((x) => x.id === state.access);
+            for (const g of Object.keys(groups))
+              $$(`[data-pers-group="${g}"] button`).forEach((b) =>
+                b.setAttribute("aria-pressed", String(b.dataset.v === state[g])),
+              );
+            const draw = () => {
+              redraw(boat, { flag: w.flag, hull: m.hull });
+              boat.style.setProperty("--len", a.len);
+            };
+            if (changed === "who" && !reduced.matches) {
+              boat.classList.add("strike");
+              setTimeout(() => {
+                draw();
+                boat.classList.add("strike");
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => boat.classList.remove("strike")),
+                );
+              }, 240);
+            } else {
+              draw();
+              if (changed) {
+                boat.classList.add("heel");
+                setTimeout(() => boat.classList.remove("heel"), 560);
+              }
+            }
+            note.innerHTML = `<span>It flies ${w.flagName}, for ${w.label.split(" ")[1]}.</span><span>${HULL_WORDS[m.hull]}.</span><span>Its pennant says it ${a.text}.</span>`;
+            card.innerHTML = `<div class="settings-a__row"><div>
+        <p class="settings-a__title">${w.label}</p>
+        <p class="settings-a__desc">${w.text}</p>
+        <p class="settings-a__status"><span class="badge-a badge-a--success">Available</span>${a.id === "full" ? `<span class="badge-a badge-a--warning">Full access</span>` : `<span class="badge-a badge-a--outline">${a.label}</span>`}<span aria-hidden="true">·</span><span>Team folder</span><span style="flex-basis:100%;display:flex;align-items:center;gap:6px">${mark(m.mark, "ico-35")}${m.model} · ${m.level}</span></p>
+      </div><span class="btn-a btn-a--outline btn-a--sm" style="pointer-events:none" aria-hidden="true">Shared</span></div>`;
+          }
+          $(".pers__choices").addEventListener("click", (e) => {
+            const b = e.target.closest("button[data-v]");
+            if (!b) return;
+            const g = b.parentElement.dataset.persGroup;
+            if (state[g] === b.dataset.v) return;
+            state[g] = b.dataset.v;
+            $$(".pers__choices [data-hot]").forEach(used);
+            T.touched();
+            T.tryLine.textContent = "That's a persona. Anyone on the team can crew a boat with it.";
+            paint(g);
+          });
+          T.reset.addEventListener("click", () => {
+            state = { ...START };
+            paint();
+            hot();
+            T.reset.hidden = true;
+            T.tryLine.textContent = "Try it. Build one.";
+          });
+          const hot = () =>
+            $('[data-pers-group="who"] [data-v="builder"]').setAttribute("data-hot", "");
+          paint();
+          hot();
+        }
+
+        /* ── Playbooks: step a five-step Playbook ── */
+        {
+          const T = toy("pb");
+          const sea = $("[data-pb-sea]"),
+            convoy = $("[data-pb-convoy]"),
+            card = $("[data-pb-card]"),
+            back = $("[data-pb-back]"),
+            next = $("[data-pb-next]");
+          const STEPS = [
+            ["Build and test", "Builder"],
+            ["Independent review", "Reviewer"],
+            ["Sit on CI, triage failures", "Sitter"],
+            ["Is the migration safe to run?", "Captain"],
+            ["Merge and report", "Sitter"],
+          ];
+          const AT = [0.3, 0.44, 0.58, 0.72, 0.86];
+          const buoys = AT.map((x, i) => {
+            const b = document.createElement("span");
+            b.className = "buoy";
+            b.style.left = `${x * 100}%`;
+            b.innerHTML = `<svg viewBox="0 0 34 70" aria-hidden="true"><rect x="15" y="0" width="4" height="22" fill="${K.k}"/><polygon class="body" points="6,22 28,22 33,62 1,62"/><text class="num" x="17" y="50">${i + 1}</text></svg>`;
+            sea.insertBefore(b, convoy);
+            return b;
+          });
+          let at = 0;
+          const stateOf = (i) => (i < at ? "earlier" : i === at ? "current" : "later");
+          function place() {
+            const w = sea.clientWidth,
+              x =
+                at >= STEPS.length
+                  ? w + 40
+                  : w * AT[at] - convoy.offsetWidth - Math.max(14, w * 0.022);
+            convoy.style.transform = `translateX(${Math.round(x)}px)`;
+          }
+          function paint() {
+            const done = at >= STEPS.length;
+            buoys.forEach((b, i) => (b.dataset.s = stateOf(i)));
+            card.innerHTML = `<p class="pb__head">${ico("list-checks", "ico-35 t-muted")}<b>Ship a change</b><span class="t-muted">${done ? "Completed" : `Step ${at + 1} of ${STEPS.length}`}</span></p>
+      <div class="pb__strip" aria-hidden="true">${STEPS.map((_, i) => `<span data-s="${stateOf(i)}"></span>`).join("")}</div>
+      <ol class="pb__list">${STEPS.map(([t, who], i) => `<li data-s="${stateOf(i)}" ${i === at ? 'aria-current="step"' : ""}><span class="dot">${i < at ? ico("check") : ""}</span><span>${t}</span><span class="who">${who}</span></li>`).join("")}</ol>`;
+            back.disabled = at === 0;
+            next.disabled = done;
+            T.reset.hidden = at === 0;
+            T.tryLine.textContent = done
+              ? "Merged and reported. The convoy sails on."
+              : at === 0
+                ? "Try it. In the app the agents declare each step. Here, you do."
+                : `${STEPS[at][1]} owns this step: ${STEPS[at][0].toLowerCase().replace("ci", "CI")}.`;
+            place();
+          }
+          next.addEventListener("click", () => {
+            used(next);
+            at = Math.min(STEPS.length, at + 1);
+            paint();
+            if (next.disabled) back.focus({ preventScroll: true });
+          });
+          back.addEventListener("click", () => {
+            at = Math.max(0, at - 1);
+            paint();
+            if (back.disabled) next.focus({ preventScroll: true });
+          });
+          T.reset.addEventListener("click", () => {
+            at = 0;
+            paint();
+            next.setAttribute("data-hot", "");
+            next.focus({ preventScroll: true });
+          });
+          addEventListener("resize", place);
+          convoy.style.transition = "none";
+          paint();
+          requestAnimationFrame(() => requestAnimationFrame(() => (convoy.style.transition = "")));
+          document.fonts?.ready.then(place);
+        }
+
+        /* ── Crews: change a seat, then approve or decline the roster ── */
+        {
+          const T = toy("crews");
+          const sea = $("[data-crews-sea]"),
+            card = $("[data-crews-card]");
+          const captain = $(".boat--captain", sea),
+            crew = $$(".boat[data-crew]", sea);
+          let seats;
+          function fresh() {
+            seats = SEATS.map((s) => ({ ...s }));
+            card.innerHTML = crewCard({
+              alone: true,
+              edit: true,
+              seats,
+              brief:
+                "Redraw the tide chart so tomorrow's high and low water read at a glance. Build it, review it, and see the pull request through.",
+              reasons: [
+                "Builds the new tide chart in its own worktree.",
+                "Checks keyboard access, empty days and narrow layouts.",
+                "Opens the pull request, watches CI and triages failures.",
+              ],
+            });
+            sea.classList.remove("launched");
+            crew.forEach((b) => {
+              b.classList.add("strike", "lower");
+              redraw(b, { hull: hullOf(seats.find((s) => s.seat === b.dataset.seat).model) });
+            });
+            hoist(captain, flagSVG("Q"));
+            setState(captain, "wait");
+            T.tryLine.textContent = "Try it. Change the Builder's model, then approve or decline.";
+            T.reset.hidden = true;
+          }
+          const closePopup = () => {
+            $(".pick__popup", card)?.remove();
+            $$("[data-crew-edit]", card).forEach((b) => b.setAttribute("aria-expanded", "false"));
+          };
+          card.addEventListener("click", async (e) => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            if (b.matches("[data-crew-edit]")) {
+              const li = b.closest("li"),
+                open = b.getAttribute("aria-expanded") === "true";
+              closePopup();
+              if (open) return;
+              const seat = seats.find((s) => s.seat === li.dataset.seat);
+              b.setAttribute("aria-expanded", "true");
+              li.insertAdjacentHTML(
+                "beforeend",
+                `<div class="pick__popup in" role="listbox" aria-label="Model for ${seat.name}">${MODELS.map((m) => `<button type="button" class="option-a" role="option" aria-selected="${m.model === seat.model}" data-model="${m.model}">${mark(m.mark)}<span style="flex:1">${m.model}</span>${m.model === seat.model ? ico("check") : ""}</button>`).join("")}</div>`,
+              );
+              $(".pick__popup [aria-selected='true']", li).focus({ preventScroll: true });
+            } else if (b.dataset.model) {
+              const li = b.closest("li"),
+                seat = seats.find((s) => s.seat === li.dataset.seat),
+                m = MODELS.find((x) => x.model === b.dataset.model);
+              Object.assign(seat, { model: m.model, mark: m.mark, level: m.level });
+              $("[data-crew-runtime]", li).textContent = `${m.model} · ${m.level} · Full access`;
+              $("[data-crew-mark]", li).innerHTML = mark(m.mark);
+              const boat = crew.find((x) => x.dataset.seat === seat.seat);
+              redraw(boat, { hull: m.hull });
+              boat.classList.add("heel");
+              setTimeout(() => boat.classList.remove("heel"), 560);
+              closePopup();
+              const edit = $("[data-crew-edit]", li);
+              used(edit);
+              edit.focus({ preventScroll: true });
+              if (!$("[data-hot]", card))
+                $("[data-crew-approve]", card).setAttribute("data-hot", "");
+              T.touched();
+              T.tryLine.textContent = `${seat.name} now sails a ${m.hull === "std" ? "standard" : m.hull} hull: ${m.model}. Approve or decline.`;
+            } else if (b.matches("[data-crew-approve], [data-crew-decline]")) {
+              const yes = b.matches("[data-crew-approve]");
+              T.touched();
+              card.innerHTML = `<div class="thread__log" style="padding:6px 6px 4px;gap:10px" tabindex="-1"><p class="notice-a in">${ico("users", "ico-35")}<span>${yes ? `Crew approved · ${seats.length} members` : "Crew proposal · roster declined"}</span></p><p class="reply-a in">${yes ? `Approved as proposed: ${seats.map((s) => `${s.name} on ${s.model}`).join(", ")}. Each one has its first assignment.` : "Understood. Nobody starts. Tell me what to change and I'll propose a new roster."}</p></div>`;
+              hoist(captain, flagSVG(yes ? "C" : "N"));
+              setState(captain, yes ? "run" : "idle");
+              T.tryLine.textContent = yes
+                ? "Charlie means yes. Sails up, pennants up, and the Crew is under way."
+                : "November means no. The Crew stays at the quay with sails down.";
+              if (yes) {
+                sea.classList.add("launched");
+                for (const boat of [...crew].reverse()) {
+                  boat.classList.remove("strike", "lower");
+                  boat.classList.add("heel");
+                  setTimeout(() => boat.classList.remove("heel"), 560);
+                  await wait(160);
+                }
+              }
+              T.reset.focus({ preventScroll: true });
+            }
+          });
+          card.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && $(".pick__popup", card)) {
+              const b = $("[data-crew-edit][aria-expanded='true']", card);
+              closePopup();
+              b?.focus({ preventScroll: true });
+            }
+          });
+          document.addEventListener("click", (e) => {
+            if (!e.target.closest("[data-crew-edit], .pick__popup")) closePopup();
+          });
+          T.reset.addEventListener("click", () => {
+            fresh();
+            $("[data-crew-edit]", card).focus({ preventScroll: true });
+          });
+          fresh();
+        }
+
+        /* ── Inbox: three asks, answered from one place ── */
+        {
+          const T = toy("inbox");
+          const card = $("[data-inbox-card]"),
+            sea = $(".inbox__sea");
+          const ASKS = [
+            {
+              id: "pr",
+              from: "Sitter",
+              project: "harbor-map",
+              age: "open 12m",
+              badge: ["Soon", "warning"],
+              ask: "Merge the tide chart pull request now?",
+              body: "Pull request #42 is green and the review passed. Merge now, or hold it for Thursday's release?",
+              reply: "Merge it now.",
+            },
+            {
+              id: "docs",
+              from: "Docs writer",
+              project: "todo-app",
+              age: "open 40m",
+              badge: ["FYI", ""],
+              ask: "Rename the done flag in the README?",
+              body: "The README calls it done, but the code says completed everywhere. OK to rename it in the docs?",
+              reply: "Yes, rename it.",
+            },
+            {
+              id: "test",
+              from: "Tester",
+              project: "invoice-app",
+              age: "open 1h",
+              badge: ["FYI", ""],
+              ask: "Is a four-second export acceptable?",
+              body: "Exporting ten thousand invoices takes 4.1 seconds on staging. Ship it, or should the Builder make it faster first?",
+              reply: "Ship it, and open an issue for the speed.",
+            },
+          ];
+          let open, done, opened;
+          const boatOf = (id) => $(`.boat[data-ask="${id}"]`, sea);
+          function paint(focus) {
+            const left = ASKS.filter((a) => !done.has(a.id));
+            if (!left.some((a) => a.id === opened)) opened = left[0]?.id;
+            card.innerHTML = `<div class="topbar-a"><b style="font-weight:500">Inbox</b></div><div class="inbox__main">
+      <div class="inbox__head"><h3 class="inbox__title">Inbox</h3><p class="inbox__count" aria-live="polite">${left.length ? `${left.length} question${left.length > 1 ? "s" : ""} open` : "No questions open"}</p></div>
+      ${
+        left.length
+          ? `<ol class="inbox__list">${left
+              .map(
+                (a) => `<li data-ask="${a.id}">
+        <button type="button" class="inbox__summary" aria-expanded="${a.id === opened}" data-inbox-open>
+          <span class="badge-a ${a.badge[1] ? `badge-a--${a.badge[1]}` : ""} inbox__badge">${a.badge[0]}</span>
+          <span class="inbox__lines"><span class="inbox__from"><b>${a.from}</b> · ${a.project} · ${a.age}</span><span class="inbox__ask">${a.ask}</span></span>${ico("chevron-right")}
+        </button>
+        ${
+          a.id === opened
+            ? `<div class="inbox__body"><p class="inbox__message">${a.body}</p>
+          <textarea class="inbox__reply" id="inbox-reply-${a.id}" rows="2" aria-label="Answer: ${a.ask}" placeholder="Type the answer exactly as it should be delivered">${a.reply}</textarea>
+          <div class="inbox__actions"><button type="button" class="btn-a btn-a--primary" data-inbox-answer ${done.size === 0 ? "data-hot" : ""}>Answer</button></div></div>`
+            : ""
+        }
+      </li>`,
+              )
+              .join("")}</ol>`
+          : `<div class="inbox__empty in"><span class="inbox__empty-mark">${ico("inbox")}</span><p class="inbox__empty-title">Nothing is waiting on you</p><p class="inbox__empty-text">New questions from agents will arrive here in urgency order.</p></div>`
+      }
+      ${done.size ? `<p class="inbox__shelf">${ico("circle-check")}<span>Answered</span><span class="tnum">${done.size}</span></p>` : ""}
+    </div>`;
+            T.reset.hidden = done.size === 0;
+            T.tryLine.textContent =
+              left.length === 3
+                ? "Try it. Three boats are waiting. Answer them."
+                : left.length
+                  ? `${left.length} still flying yellow.`
+                  : "Every boat is under way again, and you never opened a chat.";
+            if (focus) ($("[data-inbox-answer]", card) || T.reset).focus({ preventScroll: true });
+          }
+          card.addEventListener("click", (e) => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            const id = b.closest("li")?.dataset.ask;
+            if (b.matches("[data-inbox-open]")) {
+              opened = opened === id ? null : id;
+              if (opened === null) {
+                const li = b.closest("li");
+                li.querySelector(".inbox__body")?.remove();
+                b.setAttribute("aria-expanded", "false");
+                return;
+              }
+              paint();
+              $(`li[data-ask="${id}"] [data-inbox-open]`, card).focus({ preventScroll: true });
+            } else if (b.matches("[data-inbox-answer]")) {
+              const text = $(`#inbox-reply-${id}`).value.trim();
+              if (!text) {
+                $(`#inbox-reply-${id}`).focus();
+                return;
+              }
+              done.add(id);
+              const boat = boatOf(id);
+              hoist(boat, null);
+              setState(boat, "run");
+              paint(true);
+            }
+          });
+          function fresh() {
+            done = new Set();
+            opened = "pr";
+            ASKS.forEach((a) => {
+              const b = boatOf(a.id);
+              b.dataset.state = "wait";
+              hoist(b, flagSVG("Q"));
+            });
+            paint();
+          }
+          T.reset.addEventListener("click", () => {
+            fresh();
+            $("[data-inbox-answer]", card).focus({ preventScroll: true });
+          });
+          fresh();
+        }
+
+        /* ── Fleet page: read the fleet by state ── */
+        {
+          const T = toy("fleet");
+          const row = $("[data-fleet-row]"),
+            card = $("[data-fleet-card]"),
+            filters = $("[data-fleet-filters]");
+          const AGENTS = [
+            {
+              id: "captain",
+              flag: "C",
+              captain: true,
+              state: "run",
+              group: "working",
+              title: "Ship the tide chart",
+              status: "Working",
+              asks: "Owes 0 · Awaiting 1",
+              act: "Turn started 6m ago",
+            },
+            {
+              id: "builder",
+              flag: "B",
+              state: "run",
+              group: "working",
+              crew: true,
+              seat: "builder",
+              title: "Build the new chart",
+              status: "Working",
+              asks: "Owes 0 · Awaiting 0",
+              act: "Turn started 5m ago",
+            },
+            {
+              id: "reviewer",
+              flag: "R",
+              state: "wait",
+              group: "waiting",
+              crew: true,
+              seat: "reviewer",
+              title: "Review the chart",
+              status: "Input",
+              cls: "s-warn",
+              asks: "Owes 0 · Awaiting 1",
+              act: "Asked you 12m ago",
+            },
+            {
+              id: "sitter",
+              flag: "S",
+              state: "run",
+              group: "working",
+              crew: true,
+              seat: "sitter",
+              title: "Sit on pull request #42",
+              status: "Working",
+              asks: "Owes 1 · Awaiting 0",
+              act: "Turn started 2m ago",
+            },
+            {
+              id: "docs",
+              flag: "D",
+              state: "wait",
+              group: "waiting",
+              title: "Rename the done flag",
+              status: "Approval",
+              cls: "s-warn",
+              asks: "Owes 0 · Awaiting 0",
+              act: "Waiting 40m",
+            },
+            {
+              id: "nightly",
+              flag: "F",
+              state: "alarm",
+              group: "stalled",
+              title: "Nightly dependency check",
+              status: "Failed",
+              cls: "s-fail",
+              asks: "Owes 0 · Awaiting 0",
+              act: "Latest run failed · 2h ago",
+            },
+            {
+              id: "triage",
+              flag: "M",
+              state: "idle",
+              group: "stalled",
+              title: "Triage old issues",
+              status: "Idle 3h",
+              asks: "Owes 1 · Awaiting 0",
+              act: "Idle since 11:02 AM",
+            },
+          ];
+          const FILTERS = [
+            ["all", "All", null],
+            ["working", "Working", "run"],
+            ["waiting", "Waiting on you", "wait"],
+            ["stalled", "Stalled or failed", "alarm"],
+          ];
+          let f = "all";
+          row.innerHTML = AGENTS.map(
+            (a, i) =>
+              `<span data-boat data-flag="${a.flag}" ${a.captain ? "data-captain" : ""} data-state="${a.state}" data-agent="${a.id}" class="${a.captain ? "boat--captain" : ""}" style="--d:${-(i * 0.47).toFixed(2)}s"></span>`,
+          ).join("");
+          $$("[data-boat]", row).forEach(makeBoat);
+          filters.innerHTML = FILTERS.map(
+            ([id, label, pen]) =>
+              `<button type="button" data-f="${id}" aria-pressed="${id === f}" ${id === "waiting" ? "data-hot" : ""}>${pen ? pennantSVG(pen) : ""}<span>${label} <span style="font-weight:500">${id === "all" ? AGENTS.length : AGENTS.filter((a) => a.group === id).length}</span></span></button>`,
+          ).join("");
+          const rowHTML = (a) =>
+            `<li data-agent="${a.id}"><div class="fl__cols fl__row" style="--depth:${a.crew ? 2 : 0}"><span class="fl__name"><span class="truncate">${a.title}</span>${a.captain ? `<span class="fl__anchor" role="img" aria-label="Captain">${ico("anchor", "ico-35")}</span>` : ""}${a.seat ? `<span class="badge-a badge-a--outline">${a.seat}</span>` : ""}</span><span class="fl__cell ${a.cls || ""}">${a.status}</span><span class="fl__cell fl__r tnum">${a.asks}</span><span class="fl__cell fl__r t-muted">${a.act}</span></div></li>`;
+          function paint() {
+            const shown = AGENTS.filter((a) => f === "all" || a.group === f);
+            const crew = shown.filter((a) => a.crew);
+            card.innerHTML = `<div class="topbar-a"><b style="font-weight:500">Fleet</b></div><div class="fl__main">
+      <p class="fl__title">Fleet</p><p class="fl__sub" aria-live="polite">${f === "all" ? `${AGENTS.length} agents across 3 projects` : `${shown.length} of ${AGENTS.length} agents`}</p>
+      <p class="fl__readout">harbor-vm · ledger read 2:14 PM · runtime live</p>
+      <div class="fl__table"><div class="fl__grid">
+        <div class="fl__cols fl__colhead"><span>Agent</span><span>Status</span><span class="fl__r">Open asks</span><span class="fl__r">Last activity</span></div>
+        <ul class="fl__rows">${shown
+          .filter((a) => !a.crew && a.captain)
+          .map(rowHTML)
+          .join(
+            "",
+          )}${crew.length ? `<li><p class="fl__crewhead">${ico("chevron-down", "ico-35 t-muted")}Crew · Tide chart <span>3 seats · 2 working, 1 input</span></p></li>${crew.map(rowHTML).join("")}` : ""}${shown
+          .filter((a) => !a.crew && !a.captain)
+          .map(rowHTML)
+          .join("")}</ul>
+      </div></div></div>`;
+            $$(".boat", row).forEach((b) =>
+              b.classList.toggle("plain", !shown.some((a) => a.id === b.dataset.agent)),
+            );
+            $$("button", filters).forEach((b) =>
+              b.setAttribute("aria-pressed", String(b.dataset.f === f)),
+            );
+            T.tryLine.textContent = {
+              all: "Try it. Read the fleet by its pennants.",
+              working: "Blue pennants: turns are running.",
+              waiting: "Yellow pennants: these two are waiting on you.",
+              stalled: "Red means the last run failed. White means nothing has moved in hours.",
+            }[f];
+          }
+          filters.addEventListener("click", (e) => {
+            const b = e.target.closest("button");
+            if (!b) return;
+            $$("[data-hot]", filters).forEach(used);
+            f = b.dataset.f;
+            paint();
+          });
+          paint();
+        }
+
+        /* Download label and the copy button. */
+        const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+        for (const a of $$("[data-download]"))
+          a.textContent = mac ? "Download for macOS" : "Releases on GitHub";
+        for (const b of $$("[data-copy]"))
+          b.addEventListener("click", async () => {
+            const code = document.getElementById(b.dataset.copy),
+              label = b.querySelector("span");
+            try {
+              await navigator.clipboard.writeText(code.textContent);
+              label.textContent = "Copied";
+            } catch {
+              getSelection().selectAllChildren(code);
+              label.textContent = "Selected";
+            }
+            setTimeout(() => (label.textContent = "Copy"), 1800);
+          });
+      })();
+    </script>
+  </body>
+</html>
