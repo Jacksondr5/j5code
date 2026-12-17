@@ -322,11 +322,12 @@ these differences:
 
 - **Only an Owner approves a project's worktree layout commands.** T3 Code lets anyone who can
   use the terminal approve them.
-- **Worktree setup depends on who writes to a crew member first.** If you write first, the
-  project's setup script runs. Approving the roster alone doesn't count. If the Captain or
-  another agent writes first from the member's server, J5 checks the sender's access. If the
-  sender is on another server, J5 checks the member's own access. A Peer Agent started with a
-  brief always uses its own access. The agent J5 checks needs Full access with plan mode off.
+- **Worktree setup depends on who writes to a crew member first.** If you write first in chat,
+  the project's setup script runs. Approving the roster alone doesn't count. If the Captain or
+  another agent writes first from a thread on the member's server, J5 checks the sender's access.
+  Without a local sender thread, as with a message from another server or `j5 thread send`, J5
+  checks the member's own access. A Peer Agent started with a brief always uses its own access.
+  The agent J5 checks needs Full access with plan mode off.
   Otherwise J5 skips setup and can't create a worktree that requires a layout command.
   If the agent needs either, start it in an existing checkout that's ready to use.
 - **Archiving a crew keeps a worktree that holds several repositories.** J5 Code removes only a
