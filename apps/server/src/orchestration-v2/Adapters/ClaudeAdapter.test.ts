@@ -4145,6 +4145,31 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
           .map((event) => [event.previousModelSelection, event.modelSelection]),
         [[fable, opus]],
       );
+
+      // Claude Code rejects a live switch to a restricted model; a new process starts on the pick.
+      const switching = yield* makeClaudeHarness({
+        modelSelection: opus,
+        query: {
+          onSetModel: (model) =>
+            model === fable.model
+              ? Effect.fail(
+                  new ClaudeAdapter.ClaudeAgentSdkQueryRunnerError({
+                    method: "setModel",
+                    cause: new Error(
+                      `Model "${model}" is restricted by your organization's settings.`,
+                    ),
+                  }),
+                )
+              : Effect.void,
+        },
+      });
+      yield* switching.startTurn("Request 1");
+      yield* switching.finishTurn();
+      yield* switching.startTurn("Request 2", { modelSelection: fable });
+      assert.equal((yield* switching.finishTurn()).status, "completed");
+      assert.equal(switching.claude.processCount(), 2);
+      assert.equal(switching.claude.latestOptions()?.model, fable.model);
+      assert.equal(switching.claude.latestOptions()?.resume, NATIVE_SESSION);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
