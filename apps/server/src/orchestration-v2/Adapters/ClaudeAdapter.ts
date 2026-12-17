@@ -13165,6 +13165,27 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ) {
               return;
             }
+            // "local" covers a subagent or side question; absent (older CLIs) means "session".
+            if (message.subtype === "model_refusal_fallback" && message.scope !== "local") {
+              const catalog = yield* routedCatalogFor(liveQuery);
+              const previousModelSelection = liveQuery.selection.modelSelection;
+              const modelSelection = {
+                ...previousModelSelection,
+                model: resolveClaudeModelSlug(catalog, message.fallback_model),
+              };
+              if (modelSelection.model !== previousModelSelection.model) {
+                liveQuery.selection = compileClaudeModelSelection(modelSelection, catalog);
+                yield* emitProviderEvent({
+                  type: "app_thread.model_selection.updated",
+                  runId: context.input.runId,
+                  attemptId: context.input.attemptId,
+                  driver: CLAUDE_PROVIDER,
+                  threadId: context.input.threadId,
+                  previousModelSelection,
+                  modelSelection,
+                });
+              }
+            }
             const now = yield* DateTime.now;
             const nativeItemId = message.uuid;
             yield* emitProviderEvent({

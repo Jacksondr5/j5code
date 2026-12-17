@@ -2,15 +2,19 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  MessageId,
   NodeId,
   PlanId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
+  RunAttemptId,
   RunId,
   ThreadId,
+  type ModelSelection,
   type OrchestrationV2PlanArtifact,
+  type OrchestrationV2Run,
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as DateTime from "effect/DateTime";
@@ -127,6 +131,100 @@ describe("ProviderEventIngestor plan updates", () => {
       yield* createThread;
       assert.equal(yield* reportedBy(laterRunId), laterRunId);
       assert.equal(yield* reportedBy(originRunId), originRunId);
+    }).pipe(Effect.provide(layer)),
+  );
+});
+
+describe("ProviderEventIngestor provider model switches", () => {
+  it.effect("follows a session model switch unless the run or the pick moved on", () =>
+    Effect.gen(function* () {
+      yield* createThread;
+      const now = yield* DateTime.now;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const picked: ModelSelection = { instanceId, model: "test" };
+      const switched: ModelSelection = { instanceId, model: "fallback" };
+      const run = {
+        id: originRunId,
+        threadId,
+        ordinal: 1,
+        providerInstanceId: instanceId,
+        modelSelection: picked,
+        providerThreadId: null,
+        userMessageId: MessageId.make("message:ingest-switch"),
+        rootNodeId: null,
+        activeAttemptId: RunAttemptId.make("attempt:ingest-switch"),
+        status: "running",
+        requestedAt: now,
+        startedAt: now,
+        completedAt: null,
+        checkpointId: null,
+        contextHandoffId: null,
+      } satisfies OrchestrationV2Run;
+      const write = (
+        event:
+          | { readonly type: "run.created" | "run.updated"; readonly payload: OrchestrationV2Run }
+          | { readonly type: "thread.model-selection-updated"; readonly model: string },
+      ) =>
+        Effect.gen(function* () {
+          const id = yield* idAllocator.allocate.event({ threadId });
+          const thread = yield* projections.getThread(threadId);
+          yield* eventSink.write({
+            events: [
+              event.type === "thread.model-selection-updated"
+                ? {
+                    id,
+                    type: event.type,
+                    threadId,
+                    occurredAt: now,
+                    payload: { ...thread, modelSelection: { instanceId, model: event.model } },
+                  }
+                : { id, type: event.type, threadId, occurredAt: now, payload: event.payload },
+            ],
+          });
+        });
+      const reportSwitch = (modelSelection: ModelSelection) =>
+        ingestor.ingestNormalized({
+          providerSessionId: ProviderSessionId.make("provider-session:ingest-switch"),
+          providerInstanceId: instanceId,
+          threadId,
+          event: {
+            type: "app_thread.model_selection.updated",
+            runId: run.id,
+            attemptId: run.activeAttemptId,
+            driver: ProviderDriverKind.make("acp"),
+            threadId,
+            previousModelSelection: picked,
+            modelSelection,
+          },
+        });
+      const threadModel = projections
+        .getThread(threadId)
+        .pipe(Effect.map((thread) => thread.modelSelection.model));
+      yield* write({ type: "run.created", payload: run });
+
+      assert.lengthOf(
+        yield* reportSwitch({ ...switched, instanceId: ProviderInstanceId.make("other") }),
+        0,
+      );
+      assert.lengthOf(yield* reportSwitch(switched), 1);
+      assert.equal(yield* threadModel, "fallback");
+
+      // A pick the user made while the run was active wins.
+      yield* write({ type: "thread.model-selection-updated", model: "user-pick" });
+      assert.lengthOf(yield* reportSwitch(switched), 0);
+      assert.equal(yield* threadModel, "user-pick");
+
+      // A run that is no longer current cannot move the thread.
+      yield* write({ type: "thread.model-selection-updated", model: "test" });
+      yield* write({
+        type: "run.updated",
+        payload: { ...run, status: "interrupted", completedAt: now },
+      });
+      assert.lengthOf(yield* reportSwitch(switched), 0);
+      assert.equal(yield* threadModel, "test");
     }).pipe(Effect.provide(layer)),
   );
 });

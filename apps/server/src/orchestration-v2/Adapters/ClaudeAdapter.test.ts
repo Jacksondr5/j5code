@@ -4053,6 +4053,70 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  // regression: #24115 a refusal fallback moved Claude's session to another model but not the thread
+  it.effect("moves the thread to the model a session refusal fallback switched to", () =>
+    Effect.gen(function* () {
+      const opus: ModelSelection = {
+        instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
+        model: "claude-opus-5-5",
+      };
+      const fallback: ModelSelection = { ...opus, model: "claude-opus-4-8" };
+      const refusalFallback = (scope: "session" | "local") =>
+        F.raw({
+          type: "system",
+          subtype: "model_refusal_fallback",
+          trigger: "refusal",
+          direction: "retry",
+          scope,
+          original_model: opus.model,
+          fallback_model: fallback.model,
+          request_id: null,
+          content: "Switched to Opus 4.8.",
+        });
+      const modelUpdates = () => h.harness.eventsOf("app_thread.model_selection.updated");
+      const h = yield* makeClaudeHarness({ modelSelection: opus });
+
+      const first = yield* h.startTurn("Request 1");
+      yield* h.claude.emitAll([refusalFallback("local"), refusalFallback("session")]);
+      yield* h.finishTurn();
+      assert.deepEqual(modelUpdates(), [
+        {
+          type: "app_thread.model_selection.updated",
+          runId: first.runId,
+          attemptId: first.attemptId,
+          driver: ClaudeAdapter.CLAUDE_PROVIDER,
+          threadId: h.threadId,
+          previousModelSelection: opus,
+          modelSelection: fallback,
+        },
+      ]);
+
+      // The next turn already runs on the fallback; picking the original model again switches back.
+      yield* h.startTurn("Request 2", { modelSelection: fallback });
+      yield* h.finishTurn();
+      assert.deepEqual(h.claude.selectionWrites(), []);
+      const fastOff: ModelSelection = { ...opus, options: [{ id: "fastMode", value: false }] };
+      yield* h.startTurn("Request 3", { modelSelection: fastOff });
+      assert.deepEqual(h.claude.selectionWrites()[0], { model: opus.model });
+      yield* h.claude.emitAndWait(refusalFallback("session"));
+      yield* h.finishTurn();
+      assert.deepEqual(modelUpdates().at(-1)?.previousModelSelection, fastOff);
+      assert.deepEqual(modelUpdates().at(-1)?.modelSelection, {
+        ...fastOff,
+        model: fallback.model,
+      });
+
+      // A model sent with a steer is the one the fallback replaced.
+      const sonnet: ModelSelection = { ...opus, model: "claude-sonnet-4-6" };
+      const steered = yield* h.startTurn("Request 4", { modelSelection: opus });
+      yield* h.steerTurn(steered, "Try this model", { modelSelection: sonnet });
+      yield* h.claude.emitAndWait(refusalFallback("session"));
+      yield* h.finishTurn();
+      assert.deepEqual(modelUpdates().at(-1)?.previousModelSelection, sonnet);
+      assert.deepEqual(modelUpdates().at(-1)?.modelSelection, fallback);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("restarts after a Claude Code binary update only when the model changes", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

@@ -27,6 +27,8 @@ export interface CompiledClaudeModelSelection {
   /** The alias of a custom model named like one, which Claude Code would otherwise expand. */
   readonly pinnedAlias: string | undefined;
   readonly queryIdentity: string;
+  /** The selection this was compiled from. */
+  readonly modelSelection: ModelSelection;
 }
 
 export function compileClaudeModelSelection(
@@ -77,5 +79,6 @@ export function compileClaudeModelSelection(
       settings,
       pinnedAlias: pinnedAlias ?? null,
     }),
+    modelSelection: selection,
   };
 }
