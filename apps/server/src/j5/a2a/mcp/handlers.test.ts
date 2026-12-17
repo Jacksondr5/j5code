@@ -292,6 +292,7 @@ it.effect("namespaces mutating-tool idempotency and sender identity from authent
       "j5_playbook_cancel",
       "j5_playbook_complete",
       "j5_playbook_current",
+      "j5_playbook_holder",
       "j5_playbook_list",
       "j5_playbook_next",
       "j5_playbook_read",

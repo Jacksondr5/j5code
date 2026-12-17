@@ -136,6 +136,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     "j5_playbook_cancel",
     "j5_playbook_complete",
     "j5_playbook_current",
+    "j5_playbook_holder",
     "j5_playbook_list",
     "j5_playbook_next",
     "j5_playbook_read",
@@ -171,7 +172,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     [
       // A linked server's door, never an agent's, needs no pre-approval.
       ...Object.keys(J5Toolkit.tools)
-        .filter((name) => name !== "j5_crew_seat")
+        .filter((name) => name !== "j5_crew_seat" && name !== "j5_playbook_holder")
         .map((name) => `mcp__t3-code__${name}`),
       "mcp__t3-code__j5_write_artifact",
       "mcp__t3-code__delegate_task",
