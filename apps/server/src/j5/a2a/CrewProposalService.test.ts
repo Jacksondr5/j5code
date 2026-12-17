@@ -31,6 +31,11 @@ import { SqlError, UnknownError } from "effect/sql/SqlError";
 import { stringify } from "yaml";
 
 import { ServerConfig } from "../../config.ts";
+import { ServerEnvironment } from "../../environment/ServerEnvironment.ts";
+import { PeerLinks } from "../../peer/PeerLinks.ts";
+import { PeerMcpClient } from "../../peer/PeerMcpClient.ts";
+import { PeerRegistryService } from "./PeerRegistryService.ts";
+import { ownPeerCapabilities } from "./peerProtocol.ts";
 import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import {
   OrchestratorDispatchError,
@@ -2248,6 +2253,72 @@ const playbookFixtureWithSettings = (
     };
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 const playbookFixture = playbookFixtureWithSettings();
+
+it.effect("the roster card reaches linked seats without peer services on the socket", () =>
+  Effect.gen(function* () {
+    const { layer } = yield* playbookFixture;
+    const environmentId = EnvironmentId.make("environment:builder");
+    const host = { environmentId, projectId: ProjectId.make("project:build") };
+    const machine = { environmentId, label: "Builder" };
+    const workspace = { type: "worktree" as const, baseRef: "main" };
+    const linked = Layer.mergeAll(
+      Layer.mock(ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:captain")),
+      }),
+      Layer.mock(PeerLinks)({
+        enabled: Effect.succeed(true),
+        get: () => Effect.succeedSome({ ...machine, access: "full-access" } as never),
+      }),
+      Layer.mock(PeerRegistryService)({
+        list: () => Effect.succeed([machine] as never),
+        get: () => Effect.succeed(machine as never),
+        capabilities: () => Effect.succeed(ownPeerCapabilities),
+      }),
+      Layer.mock(PeerMcpClient)({
+        call: ({ arguments: args }) => {
+          const { action } = args as { action: string };
+          if (action === "preview")
+            return Effect.succeed({
+              token: "binding",
+              project: "Build",
+              runtime: {
+                seat: "scribe",
+                modelSelection: captain.thread.modelSelection,
+                runtimeMode: "full-access",
+                workspace: { ...workspace, baseCommit: "a".repeat(40) },
+              },
+            }) as never;
+          if (action === "launch")
+            return Effect.succeed({ kind: "created", agent_display_name: "custom" }) as never;
+          return Effect.die(`Unexpected seat action ${action}`);
+        },
+      }),
+    );
+    // The server builds these services once. The socket only receives their public methods.
+    const server = yield* Layer.build(layer.pipe(Layer.provide(linked)));
+    const gate = Context.get(server, CrewProposalService);
+    const { proposal } = yield* gate.propose({
+      requestKey: "linked-roster",
+      captain,
+      displayName: "Release",
+      brief: "Prepare the release.",
+      seats: [custom("scribe")],
+    });
+    const proposalId = proposal.id;
+    const destinations = yield* gate.preview({ proposalId, destinations: {} });
+    assert.deepStrictEqual(destinations.machines, [machine]);
+    const seats = [{ ...custom("scribe"), host, workspace }];
+    const preview = yield* gate.preview({ proposalId, seats });
+    assert.equal(preview.seats[0]?.host?.machine, machine.label);
+    const approved = yield* gate.resolve({
+      proposalId,
+      seats,
+      decision: "approve",
+      approvalToken: preview.approvalToken,
+    });
+    assert.deepStrictEqual(approved.instance?.members[0]?.host, host);
+  }).pipe(Effect.scoped),
+);
 
 /** Proposes an ordinary release Crew; legacy step hints must be ignored. */
 const proposeRelease = (
