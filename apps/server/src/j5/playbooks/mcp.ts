@@ -66,7 +66,7 @@ const common = {
   dependencies,
 };
 const mutationDescription =
-  " Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained.";
+  " Use a fresh client_request_id per action. Reuse it only for exact retries. Active-run retries return current progress without moving. Completed or cancelled runs retain only start and finish retries.";
 
 export const playbookTools = [
   Tool.make("j5_playbook_save", {
@@ -146,7 +146,7 @@ export const playbookTools = [
     ...common,
     parameters: PlaybookReviseRequest,
     description:
-      "Replace only your active run's steps after the user explicitly asked for the change (basis asked) or approved your proposal (basis approved). Preserve its title and purpose. expectedStepId guards against stale calls. If the current step ID remains, keep it; otherwise supply stepId naming its replacement. This never changes the reusable playbook. For a changed current step, assignee optionally names an eligible local agent; omit it to assign the owner. Editing the same step keeps its holder unless its required persona changes; then pass a matching assignee to reassign it in the revision." +
+      "Replace only your active run's steps after the user explicitly asked for the change (basis asked) or approved your proposal (basis approved). Preserve its title and purpose. expectedStepId guards against stale calls. If the current step ID remains, keep it; otherwise supply stepId naming its replacement. This never changes the reusable playbook. For a changed current step, assignee can name an eligible agent here or on a linked machine; omit it to assign the owner. Editing the same step keeps its holder unless its required persona changes; then pass a matching assignee to reassign it in the revision." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_complete", {
