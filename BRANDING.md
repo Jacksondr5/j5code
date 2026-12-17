@@ -74,11 +74,13 @@ The 192px and 512px web manifest icons use the J5 boats from each channel's
 `app-icon.icon/Assets/text.svg`. Export with Icon Composer's iOS Default rendition at 1×,
 design generation 26. Production uses the Captain project as is. For these two sizes,
 `icons:export` would restore the native backgrounds, so re-export from temporary project
-copies for development and nightly, keeping only the Boat layer.
+copies for development and nightly. Start with only the Boat layer in its original group.
 
 - Development uses a solid sRGB `#205EBA` field. Center the speedboat and its wake at scale 7
   with translation `[-49, 49]` points.
-- Nightly uses solid sRGB `#261D55` and the searchlight boat at its native position and scale.
+- Nightly keeps the searchlight boat at its native position and scale. Add J5's
+  [moonlit sea](assets/nightly/nightly-web-background.svg) behind it in the same group,
+  centered at scale 8.1 with glass off over solid sRGB `#261D55`.
 
 Keep the `*-web-icon-*.png` names. Copy development's pair to `apps/web/public/icon-*.png`.
 Hosted and packaged builds select the channel's pair through `scripts/lib/brand-assets.ts`.

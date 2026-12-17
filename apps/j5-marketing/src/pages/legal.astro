@@ -1,6 +1,6 @@
 ---
 import Document from "../components/Document.astro";
-import { CONTACT_EMAIL, FORK_NOTICE, GITHUB_REPOSITORY_URL, LICENSE_URL } from "../lib/site";
+import { CONTACT_EMAIL, GITHUB_REPOSITORY_URL, LICENSE_URL, NON_AFFILIATION, T3_SITE_URL } from "../lib/site";
 ---
 
 <Document
@@ -21,7 +21,10 @@ import { CONTACT_EMAIL, FORK_NOTICE, GITHUB_REPOSITORY_URL, LICENSE_URL } from "
   </p>
 
   <h2>T3 Code</h2>
-  <p>{FORK_NOTICE}</p>
+  <p>
+    J5 Code is an unofficial fork of{" "}
+    <a href={T3_SITE_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>.{" "}{NON_AFFILIATION}
+  </p>
   <p>
     T3 Connect and T3 Account are T3 Tools' hosted services. J5 Code does not run them, and J5 Code
     releases are not set up to use them.
