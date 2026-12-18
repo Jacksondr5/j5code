@@ -17,8 +17,8 @@ import * as TerminalManager from "../../../terminal/Manager.ts";
 import {
   AgentPersonaId,
   EnvironmentId,
-  ModelSelection,
   OrchestrationV2RunStatus,
+  ProviderOptionSelection,
   ProviderInstanceId,
   ProviderInteractionMode,
   RunId,
@@ -73,7 +73,7 @@ import { A2AHomeRegistrar } from "../HomeRegistrar.ts";
 import { A2ALedger } from "../LedgerService.ts";
 import { PeerDirectory } from "../PeerDirectory.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
-import { J5LinkedSpawnFacts, J5SpawnAgentResult } from "./spawnContracts.ts";
+import { J5SpawnAgentResult } from "./spawnContracts.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import { ParticipantPlacementService } from "../PlacementService.ts";
@@ -114,16 +114,14 @@ export const J5SendMessageInput = Schema.Struct({
   regarding: Schema.optional(
     Schema.NullOr(
       ExchangeId.annotate({
-        description:
-          "An ask you have open with this person. The message joins it and is shown beneath it, in place of a new ask.",
+        description: "Your open ask to this person, to add this message beneath it.",
       }),
     ),
   ),
   intent: Schema.optional(
     Schema.NullOr(
       Schema.String.check(Schema.isNonEmpty()).annotate({
-        description:
-          "One line saying what an ask (expect_reply=true) is about. It labels the ask and does not change how the message is delivered.",
+        description: "One line labeling an ask.",
       }),
     ),
   ),
@@ -132,7 +130,7 @@ export const J5SendMessageInput = Schema.Struct({
     Schema.NullOr(
       Schema.String.check(Schema.isNonEmpty()).annotate({
         description:
-          "Only on an ask to a person about a refused persona launch: the escalation_id from the refusal (yours, or as a Captain, your Crew member's). The person's Inbox shows J5's own record of the block beside your ask, and for a limit anyone who writes to your thread can lift, an Allow this once button. It goes on a new ask. While an ask carrying it is open, follow up on that ask with regarding instead: an id already on that ask is ignored, and on a follow-up to any other ask it is refused.",
+          "On a new ask to a person about a refused persona launch (yours or your Crew member's): its escalation_id. While that ask is open, follow up with regarding.",
       }),
     ),
   ),
@@ -140,7 +138,7 @@ export const J5SendMessageInput = Schema.Struct({
     Schema.NullOr(
       Schema.String.check(Schema.isNonEmpty()).annotate({
         description:
-          "Only on an ask to a person about a persona draft: the draft_id from j5_propose_persona (yours, or as a Captain, your Crew member's). The server adds the draft's summary and any warnings to the ask, and an Owner can save it with Save persona. It goes on a new ask, never together with escalation_id. While an ask carrying it is open, follow up on that ask with regarding instead: an id already on that ask is ignored, and on a follow-up to any other ask it is refused.",
+          "On a new ask to a person about a persona draft (yours or your Crew member's): the draft_id from j5_propose_persona. Not with escalation_id. While that ask is open, follow up with regarding.",
       }),
     ),
   ),
@@ -150,7 +148,7 @@ export const J5SendMessageInput = Schema.Struct({
         .check(Schema.isMinLength(1), Schema.isMaxLength(8))
         .annotate({
           description:
-            "Files for an agent on this server: pending uploads from t3_attachment_prepare_upload, or attachments its thread already holds.",
+            "For an agent on this server: pending uploads from t3_attachment_prepare_upload, or files its thread holds.",
         }),
     ),
   ),
@@ -158,7 +156,7 @@ export const J5SendMessageInput = Schema.Struct({
     Schema.NullOr(
       SendMode.annotate({
         description:
-          "Leave unset for ordinary delivery: into a busy agent's running turn where its provider can take it, else after the turn. queue waits for the turn to end. steer also reaches an agent that takes a message mid-turn only by restarting. restart stops the running turn and starts it again on your message.",
+          "Omit for updates and replies. queue: after the receiver's turn ends. steer: into its running turn now, which on some agents cancels tool calls in flight. restart: stop its turn and start again on your message.",
       }),
     ),
   ),
@@ -238,25 +236,22 @@ export const J5_LIST_PARTICIPANTS_DEFAULT_LIMIT = 50;
 export const J5ListParticipantsInput = Schema.Struct({
   project_id: Schema.optional(
     LedgerProjectId.annotate({
-      description:
-        "Project to list. Omit for your own project; find other projects with t3_project_list.",
+      description: "Omit for your own project; others from t3_project_list.",
     }),
   ),
   server: Schema.optional(
     Schema.String.check(Schema.isNonEmpty()).annotate({
-      description:
-        "Name of a peer server, from the result's servers, to list its agents. Omit for this server.",
+      description: "A peer server's name, from servers, to list its agents.",
     }),
   ),
   name_contains: Schema.optional(
     Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(256)).annotate({
-      description: "Keep agents and machines whose display name contains this text.",
+      description: "Filter by display name.",
     }),
   ),
   settled: Schema.optional(
     Schema.Boolean.annotate({
-      description:
-        "true keeps only settled agents, false only active ones; omit for both. This server only.",
+      description: "true: settled agents only; false: active only. This server only.",
     }),
   ),
   include_archived: Schema.optional(Schema.Boolean),
@@ -289,26 +284,23 @@ export const J5SpawnWorkspace = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("worktree"),
     base_ref: GitRefName.annotate({
-      description:
-        "Branch, tag, or commit the new worktree starts from; it must already exist in the Git repository in the project folder. A project folder that is not a Git repository cannot take a new worktree.",
+      description: "Existing branch, tag or commit in the project folder's Git repository.",
     }),
     branch: Schema.optional(
       GitRefName.annotate({
-        description:
-          "New branch name. It must not exist yet. Omit and the server names it from the brief.",
+        description: "New branch name; omit to let the server name it.",
       }),
     ),
     start_from_origin: Schema.optional(
       Schema.Boolean.annotate({
-        description:
-          "Fetch origin and start from its copy of base_ref when it has one. Defaults to false: start from local commits.",
+        description: "Start from origin's copy of base_ref. Default false: local commits.",
       }),
     ),
   }),
   Schema.Struct({
     type: Schema.Literal("existing_worktree"),
     worktree_path: WorktreePath.annotate({
-      description: "Path of one of this project's worktrees; the agent works on its branch.",
+      description: "One of this project's worktrees; work continues on its branch.",
     }),
   }),
 ]);
@@ -332,72 +324,68 @@ export const J5SpawnAgentInput = Schema.Struct({
   }),
   project_id: Schema.optional(
     LedgerProjectId.annotate({
-      description:
-        "Project the Peer Agent joins. Omit for your own; find others with t3_project_list.",
+      description: "Project to join; omit for yours. Others from t3_project_list.",
     }),
   ),
   scratch: Schema.optional(
     Schema.Boolean.annotate({
       description:
-        'Spawn without a project: the agent joins the "No project" project and works in a fresh folder of its own, outside any repository. Not with project_id; workspace must be {"type":"root"}.',
+        'No project: work in a fresh folder outside any repository. Not with project_id; workspace {"type":"root"}.',
     }),
   ),
   runtime_mode: Schema.optional(
     RuntimeMode.annotate({
-      description:
-        "The agent's permission mode. Omit to give it yours. Not broader than your own, and not with persona, whose policy sets it.",
+      description: "Omit for yours; never broader. Not with persona.",
     }),
   ),
   interaction_mode: Schema.optional(
     ProviderInteractionMode.annotate({
-      description:
-        "The agent's interaction mode. Omit to give it yours. Not broader than your own.",
+      description: "Omit for yours; never broader.",
     }),
   ),
   attachments: Schema.optional(
     Schema.Array(McpAttachmentInput).check(Schema.isMinLength(1), Schema.isMaxLength(8)).annotate({
-      description: "Files for the brief: pending uploads from t3_attachment_prepare_upload.",
+      description: "Pending uploads from t3_attachment_prepare_upload.",
     }),
   ),
   persona: Schema.optional(AgentPersonaId).annotate({
     description:
-      "Persona id from j5_list_personas. The spawn runs with that persona's instructions and access level. Omit provider, model, and reasoning to let the server choose from the persona's ordered entries; set them only to pin one of those entries.",
+      "Persona id from j5_list_personas. Omit provider, model and reasoning to let the server pick its entry.",
   }),
   allow_once: Schema.optional(AllowOnceInput),
   author_threads: Schema.optional(
     Schema.Array(ThreadId).check(Schema.isMinLength(1), Schema.isMaxLength(32)).annotate({
       description:
-        "Only for a persona that j5_list_personas marks independent_reviewer: the threads whose work it reviews. Omit when that is your own work and your delegate_task subagents'. The server prefers a model none of them ran on.",
+        "independent_reviewer personas only: the threads whose work it reviews, when not yours.",
     }),
   ),
   provider: Schema.optional(
     ProviderInstanceId.annotate({
-      description:
-        "Provider instance from orchestrator_capabilities. Required without persona; with one, omit it (and model) to let the server choose.",
+      description: "From orchestrator_capabilities. Required without persona.",
     }),
   ),
   model: Schema.optional(
     NonEmptyString.annotate({
-      description:
-        "Model id that provider lists. Required without persona; with one, omit it (and provider) to let the server choose.",
+      description: "A model that provider lists. Required without persona.",
     }),
   ),
   reasoning: Schema.optional(
     NonEmptyString.annotate({
-      description: `Required when the model has a reasoning option in orchestrator_capabilities: ${new Intl.ListFormat("en", { type: "disjunction" }).format(AGENT_PERSONA_REASONING_OPTION_IDS)}, with string values. Pass one of its values. Omit it for any other model, and whenever model is omitted; a true/false thinking option is not one.`,
+      description: `Required when the model has a reasoning option in orchestrator_capabilities: ${new Intl.ListFormat("en", { type: "disjunction" }).format(AGENT_PERSONA_REASONING_OPTION_IDS)}, with string values. Pass one of its values. Omit it otherwise, and whenever model is omitted; a true/false thinking option is not one.`,
     }),
   ),
   workspace: J5SpawnAgentWorkspace.annotate({
     description:
-      'Where the Peer Agent works, chosen every time: {"type":"shared"} is your own checkout and branch, in your own project only; {"type":"root"} the project\'s main checkout; {"type":"worktree","base_ref":...} a new worktree and branch from base_ref; {"type":"existing_worktree","worktree_path":...} one of the project\'s worktrees, on its branch.',
+      "shared: your checkout and branch (your own project only). root: the project's main checkout. worktree: a new worktree and branch from base_ref. existing_worktree: one of the project's worktrees.",
   }),
   // Plain, never upstream's environment target: `routed` would forward the call unchanged.
   environment_id: Schema.optional(EnvironmentId).annotate({
     description:
-      "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
+      "A linked J5 machine from t3_environment_links to start it on, with project_id from there or scratch.",
   }),
+  // Decoded by SpawnAgentService, so the advertised schema stays one line.
   linked_spawn: Schema.optional(
-    J5LinkedSpawnFacts.annotate({
+    Schema.Unknown.annotate({
       description: "Set by a linked J5 machine's server; ignored otherwise.",
     }),
   ),
@@ -424,27 +412,26 @@ const DraftText = (description: string) =>
 
 export const J5ProposePersonaInput = Schema.Struct({
   mode: Schema.Literals(["create", "edit"]).annotate({
-    description:
-      "create: a new persona, with every field below. edit: a persona you read with j5_read_persona, with expected_digest and only the fields that change.",
+    description: "create: every field. edit: expected_digest and only the fields that change.",
   }),
   persona_id: AgentPersonaId.annotate({
     description:
       "The new persona's id (lowercase letters, digits and hyphens), or the id of the one you edit; an edit never changes it.",
   }),
-  expected_digest: DraftText("Edit only: the digest j5_read_persona returned."),
-  display_name: DraftText("Name shown in Settings and rosters."),
-  description: DraftText("One line on what the persona is for."),
-  instructions: DraftText("The persona's full instructions."),
+  expected_digest: DraftText("Edit only: from j5_read_persona."),
+  display_name: DraftText("Shown in Settings and rosters."),
+  description: DraftText("One line on its purpose."),
+  instructions: DraftText("Full instructions."),
   access: Schema.optional(AgentPersonaAccess),
   models: Schema.optional(
     Schema.Array(AgentPersonaLeveledModelEntry).annotate({
       description:
-        "The ordered model entries, in the form j5_read_persona's modelRoute uses; the first that can run is used.",
+        "Ordered entries, as j5_read_persona's modelRoute; the first that can run is used.",
     }),
   ),
   independent_reviewer: Schema.optional(
     Schema.Boolean.annotate({
-      description: "A reviewer that prefers a model that didn't write the work it reviews.",
+      description: "Prefers a model that didn't write the work it reviews.",
     }),
   ),
 });
@@ -491,27 +478,32 @@ const CrewSeatPersona = AgentPersonaId.annotate({
     "Persona id from j5_list_personas. Omit for a custom seat with required instructions and optional model_selection/runtime_mode overrides; an omitted model_selection inherits the Captain's and an omitted runtime_mode is full-access on a roster the user approves and the Captain's own access otherwise. Saved personas are proposed with their own configuration; the human may edit their runtime before approval.",
 });
 
-const CrewSeatModelSelection = Schema.toType(ModelSelection).annotate({
+// ModelSelection's decoded side, without its legacy options form that would advertise options twice.
+const CrewSeatModelSelection = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString,
+  options: Schema.optionalKey(Schema.Array(ProviderOptionSelection)),
+}).annotate({
   description:
-    "Custom seats only: provider instance and model from orchestrator_capabilities. Set options to an array of {id, value} using that model's advertised reasoning option. Omit to inherit the Captain's model selection.",
+    "Custom seats only, from orchestrator_capabilities; options as [{id, value}]. Omit to inherit yours.",
 });
 const CrewSeatWorkspace = J5SpawnWorkspace.annotate({
   description:
-    'Where the seat works, chosen for every seat, with the same three choices as j5_spawn_agent: {"type":"shared"} (your checkout), {"type":"worktree","base_ref":...}, or {"type":"existing_worktree","worktree_path":...}. A new worktree\'s base_ref is resolved to a commit when the proposal is accepted and the worktree starts from that commit, so renaming or moving the branch later changes nothing; a base_ref that does not resolve is refused. In a project that tracks several repositories, that commit pins only the repository in the project folder; each other tracked repository is resolved when the worktree is prepared, so it can have moved since the proposal. Name your own branch to start from your checkout\'s current commit; uncommitted changes are not included.',
+    "shared (your checkout), worktree or existing_worktree, as in j5_spawn_agent. base_ref is pinned to a commit on approval; uncommitted changes are not included.",
 });
 const CrewSeatReviews = Schema.Array(CrewSeatName)
   .check(Schema.isMinLength(1), Schema.isMaxLength(CREW_SEAT_CAP))
   .annotate({
     description:
-      "Only for a persona that j5_list_personas marks independent_reviewer: the seats (or, for an addition, the members) whose work it reviews. Omit to review every seat and member that is not a reviewer itself. The server prefers a model none of them runs on.",
+      "independent_reviewer personas only: the seats or members it reviews. Omit for every non-reviewer.",
   });
 const CrewSeatReplaces = CrewSeatName.annotate({
   description:
-    "Optional: the seat of a live member this one replaces, for example to run its work on a different model. The old member is stopped and leaves the Crew. Not your own seat as Captain.",
+    "A live member's seat to replace, such as to move its work to another model. It is stopped and leaves the Crew.",
 });
 const CrewSeatRuntimeMode = RuntimeMode.annotate({
   description:
-    "Custom seats only: access mode. Omit for full-access on a roster the user approves, or for the Captain's own access when the seat is approved automatically, which also caps it.",
+    "Custom seats only. Omit for full-access on a roster the user approves, or your own access when approved automatically.",
 });
 
 export const J5CrewSeatInput = Schema.Struct({
@@ -553,12 +545,12 @@ export const J5RequestCrewMemberInput = Schema.Struct({
   environment_id: Schema.optional(
     EnvironmentId.annotate({
       description:
-        "A linked J5 machine from t3_environment_links: seat the member there, in its project named by project_id (t3_project_list with that environmentId), on a new worktree or one of its worktrees. Omit to seat it here.",
+        "A linked J5 machine from t3_environment_links to seat the member on, with project_id from there.",
     }),
   ),
   project_id: Schema.optional(
     LedgerProjectId.annotate({
-      description: "With environment_id: the project there the seat joins.",
+      description: "With environment_id: the project there.",
     }),
   ),
   client_request_id: Schema.optional(NonEmptyString),
@@ -606,7 +598,7 @@ export const J5StopCrewResult = Schema.Struct({
 });
 
 const J5_STOP_CREW_DESCRIPTION =
-  "Stop a Crew you command the way a user Stop does, seat by seat: each seat's running turn is interrupted now, turns already queued behind it, messages you sent it included, are held until a person resumes its queue or the next message reaches it (that message resumes the queue and runs after them, in order), its pull request watches end, and the tasks it delegated stop too. Nothing settles or is retired, and every seat can be messaged again afterwards. A member on another machine is stopped there. If that machine doesn't answer, its result is stop_owed and the stop is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely.";
+  "Stop every seat of a Crew you command, like a user Stop: running turns are interrupted, queued turns are held until resumed, and PR watches and delegated tasks end. Nothing settles or retires; every seat can be messaged again. A member on another machine is stopped there: its result is stop_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely.";
 
 export const J5ArchiveResult = Schema.Literals(["archived", "already_archived"]);
 
@@ -673,31 +665,31 @@ export const J5ArchiveCrewFailure = Schema.Struct({
 export type J5ArchiveCrewFailure = typeof J5ArchiveCrewFailure.Type;
 
 export const J5_SPAWN_AGENT_DESCRIPTION =
-  "Use this when the user explicitly asks for a Peer Agent or a standalone agent they will talk to, or when an outside agent or a skill you are following names it. When nobody asked for one, it is not a way to get help with your own work: create a subagent (your native Subagent tool, or delegate_task) or put members on a Crew (j5_propose_crew). Spawn a Peer Agent: a full-citizen teammate with its own top-level thread, starting on your brief as its first turn. It joins your project unless you name another with project_id or set scratch for none, and records you as its immutable spawner; in your own project it is placed under you. It is addressable the moment this returns. To start it on another J5 machine, set environment_id to one from t3_environment_links and name a project there with project_id (t3_project_list with that environmentId) or set scratch; it needs a Full access link and peering, that machine's rules and models apply, and the result names its server. In your brief, tell the new agent what it should do first and whether it should reply to you. Without a persona, choose provider and model for the work in the brief, and reasoning if the model has a reasoning option; see orchestrator_capabilities for what's available. To run a persona from j5_list_personas, set `persona` to its id: the spawn gets that persona's instructions and access level, and the server chooses from its ordered model entries when you omit provider, model, and reasoning; set them only to pin one of those entries. For a persona marked independent_reviewer, leave the model out so the server can prefer one that didn't write the work, and name the threads it reviews in author_threads when that is not your own work. A persona the user named with @persona:ID in the message that started this turn runs as saved; one you pick yourself must be within the access you run with, on an entry the project's Models for custom members checks. " +
+  "Spawn a Peer Agent: a teammate with its own top-level thread that starts on your brief. Use this when the user explicitly asks for a Peer Agent or a standalone agent they will talk to, or when an outside agent or a skill you are following names it. When nobody asked for one, it is not a way to get help with your own work: create a subagent (your native Subagent tool, or delegate_task) or propose a Crew. It joins your project unless you set project_id or scratch, and is addressable once this returns. In your brief, tell the new agent what it should do first and whether it should reply to you. Without persona, choose provider and model, and reasoning if the model has a reasoning option, from orchestrator_capabilities; it runs in your modes or narrower ones, on a model and reasoning level Models for custom members allows. With persona, it runs that persona's instructions and access; omit provider, model and reasoning to let the server choose, and set them only to pin one of those entries. " +
   BLOCKED_PERSONA_TOOL_TEXT +
-  " Without a persona it runs in your permission and interaction modes, or in narrower ones you set with runtime_mode and interaction_mode. Without a persona its model and reasoning level must be ones the project's Models for custom members lists allow; an ineligible one is refused with the eligible ones. Attach files to the brief with attachments. Choose its workspace every time (see the workspace field). A new worktree is prepared after this returns, and the agent begins once it is bound, possibly while the project's setup script is still running; if preparing it fails, the agent's thread shows why, and it is not retried. Reuse client_request_id to retry the same spawn safely; reusing it with any change to the request is refused, so use a fresh one for new work.";
+  " On another J5 machine (environment_id), it needs a Full access link and peering. A new worktree is prepared after this returns; if that fails, the agent's thread says why. Reuse client_request_id only to retry the same spawn.";
 
 const J5_LIST_AGENTS_DESCRIPTION =
-  "List the personas in this environment: id, purpose, access level, whether each can start now, and its ordered entries (provider instance, model, options, rejection codes) with the selected entry index. Legacy entries also report the effective instance when available. Read this before choosing a persona for delegate_task, a crew roster, or j5_spawn_agent so the choice fits the task and the user's budget. independent_reviewer marks a reviewer that prefers a model that didn't write the work it reviews. Read-only.";
+  "List this environment's personas: purpose, access, whether each can start now, and its ordered model entries with the selected one. Read this before choosing a persona for delegate_task, a Crew or j5_spawn_agent. independent_reviewer marks a reviewer that prefers a model that didn't write the work.";
 
 const J5_READ_PERSONA_DESCRIPTION =
-  "Read one persona's full definition before drafting an edit: its YAML (the same as Settings' Export YAML), the digest an edit through j5_propose_persona needs, where it comes from (a team folder, or this server's own library), whether it overrides a folder persona, and whether it is turned off. Read-only.";
+  "Read one persona's YAML, its origin, and the digest j5_propose_persona needs to edit it.";
 
 const J5_PROPOSE_PERSONA_DESCRIPTION =
-  "Draft a persona for an Owner of this server to save: a new one (mode create, every field) or an edit of one you read with j5_read_persona (mode edit, its expected_digest, and only the fields that change; the id stays fixed). It covers what Settings → Agent Setup edits: name, description, instructions, access, ordered models and the independent-reviewer flag. The server checks the draft as Settings does and returns a draft_id, the summary the person will see, and any warnings. It saves nothing. To save it, ask the person with j5_send_message (expect_reply=true, persona_draft_id): an Owner saves it with a Save persona button on that ask, and a typed reply asks for changes, which you draft again. A Crew member sends the draft_id to its Captain, who asks. The library belongs to the server, so a saved persona is what everyone on it runs. An edit of a team (folder) persona saves as an environment override: it hides later team updates to that persona for everyone on this server, and getting the team version back takes removing the override, then restoring the team persona, in Settings. Say so in your ask; the server adds both warnings too. Removing, restoring, turning personas on or off, and folders stay in Settings. Sharing with the team is Export YAML from Settings, added to the team folder through that repo's review.";
+  "Draft a new persona (mode create) or an edit of one you read with j5_read_persona (mode edit). The server checks it and returns a draft_id, the summary the person will see and any warnings; it saves nothing. To save it, ask the person with j5_send_message (expect_reply=true, persona_draft_id): an Owner saves it from that ask, and a typed reply asks for changes. A Crew member sends the draft_id to its Captain, who asks. An edit of a team-folder persona saves as an environment override that hides later team updates; say so in your ask.";
 
 export const J5_PROPOSE_CREW_DESCRIPTION =
-  "Put members on a Crew, the second of the two ways to get help (the first is a subagent). Propose the crew you need for the brief you were given. Use it when the user asks for a crew, or when the work needs workers who must respond to each other, such as a builder and reviewers iterating on a change; independent assignments go to subagents instead. Mix saved personas and custom seats in the same roster: call j5_list_personas when choosing a saved persona, or leave persona unset for a custom seat with its own instructions (required) and the brief. Custom seats inherit your harness, model, and reasoning by default and, unless you set runtime_mode, run with full-access on a roster the user approves and with your own access when it is auto-approved; to choose different ones, set model_selection (instanceId, model, options) and/or runtime_mode using orchestrator_capabilities. A custom seat's model and reasoning level, yours included, must be ones the project's Models for custom members lists allow; an ineligible one is refused with the eligible ones. Saved personas are proposed with their own configuration; only the human may override their runtime before approval. A persona seat marked independent_reviewer prefers a model none of the seats it reviews runs on: every seat that is not a reviewer, unless reviews names some. When a roster is auto-approved, no seat may have more access than you run with, and persona seats use only their models checked in Models for custom members. " +
+  "Put members on a Crew, the second of the two ways to get help (the first is a subagent). Propose the crew you need for the brief you were given. Use it when the user asks for a crew, or when the work needs workers who must respond to each other, such as a builder and reviewers iterating on a change; independent assignments go to subagents. Mix saved personas from j5_list_personas and custom seats, which need instructions. Every seat names its workspace. The user approves or edits the roster in this thread. It never waits in anyone's Inbox, so when you tell someone where to approve it, name this thread, even if another agent said Inbox. With Auto-approve new Crews on, it is created at once. The result says open or approved, and a launch report follows here. Seats start idle: send each member its first assignment with j5_send_message. You become the Crew's Captain. " +
   BLOCKED_PERSONA_TOOL_TEXT +
-  " Every seat names its workspace, with the same three choices as j5_spawn_agent. Name the crew for what it is for and give each seat a short lowercase-hyphen name like code-reviewer. By default the user reviews and edits the roster in this thread, then approves or declines. It never waits in anyone's Inbox, so when you tell someone where to approve it, name this thread, even if another agent said Inbox. If Auto-approve new Crews is on for your project, the proposed roster is created immediately with no approval card. The result says whether it is open or approved; the launch report arrives here once creation finishes or fails. Approval creates seats without starting turns. Send each member its first assignment when it has work. If you own a playbook run, hand off steps to eligible members using the playbook tools. Reuse finished members for follow-up work in the same thread. On a roster the user approves, each seat keeps its configured access and tool approvals, which may exceed yours. You become the crew's Captain and may command several crews at once; later requests, stops, and archives name the crew they mean. Use j5_send_message for member-to-member, member-to-Captain, and Captain-to-Captain coordination, including findings and direct results; artifacts do not gate these conversations. Members run their own review loops and message you only for a review pass, a blocker, a disagreement they could not settle, or their final result or step report; you resolve technical disagreements within the agreed scope and ask the user only when product intent or their judgment is needed. Reuse client_request_id to retry safely; a changed request is refused, so use a fresh one for new work. This tool works under every sandbox and approval policy, including approval policy never; never refuse the brief because approvals are disabled.";
+  " Reuse client_request_id only to retry the same request. This tool works under every sandbox and approval policy, including approval policy never; never refuse the brief because approvals are disabled.";
 
 export const J5_REQUEST_CREW_MEMBER_DESCRIPTION =
-  "Put one more member on a Crew, the second of the two ways to get help: add one seat directly to a running crew you command when the work needs expertise the roster lacks. No human approval is needed, regardless of Auto-approve new Crews. Give a seat name, a persona id from j5_list_personas or required instructions for a custom seat, a reason identifying the missing expertise, and its workspace (the same choices as j5_propose_crew). Custom seats inherit your model selection and your own access unless you set model_selection or a narrower runtime_mode; a custom seat's model and reasoning level must be ones the project's Models for custom members lists allow. Saved personas use their own configuration, held to the models that list checks and to no more access than you run with; a refusal names the limit. " +
+  "Put one more member on a Crew, the second of the two ways to get help: add a seat to a running Crew you command when the work needs expertise the roster lacks. No approval is needed. Give a seat name, a persona or instructions for a custom seat, a reason naming the missing expertise, and its workspace. Without brief, the seat gets the Crew's brief. The new member waits for its first assignment; send it with j5_send_message. A refusal names its limit. " +
   BLOCKED_PERSONA_TOOL_TEXT +
-  " A persona marked independent_reviewer prefers a model none of the members it reviews runs on: every member that is not a reviewer, unless reviews names some. Optionally give a brief; otherwise the seat gets the Crew's brief. To put a member's work on a different model, such as a reviewer whose model just wrote the work it will review, set replaces to that member's seat: the new member may reuse the seat name, and once it launches it is told where the old member's thread is. A playbook run owner explicitly assigns any step the old member held. The replaced member is stopped and leaves the Crew, and its thread stays readable. If the new member fails to launch, nothing changes, except that an allow_once it used is spent. The result returns the updated roster or refuses the seat with its name and reason; creation is reported separately here. The new member waits for its first assignment; send it with j5_send_message when the work is ready. Each member's configured access still controls tool approvals. Captain-only: a member sends the concern to its Captain with j5_send_message. Reuse client_request_id to retry safely; a changed request is refused, so use a fresh one for new work. Works under every approval policy, including approval policy never.";
+  " Captain-only: a member sends the concern to its Captain. Reuse client_request_id only to retry the same request. Works under every approval policy, including approval policy never.";
 
 const J5_ARCHIVE_CREW_DESCRIPTION =
-  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user through j5_send_message with expect_reply=true. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, task_folder (a folder of several repositories, left for the server's storage cleanup), unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on another machine is archived there; its worktrees there aren't in this result. If that machine doesn't answer, its result is archive_owed and the archive is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay readable. Reuse client_request_id to retry safely.";
+  "Retire a whole Crew you command; Crews archive only as a unit. A clean archive completes at once; otherwise it refuses with the facts and a confirmation_token, so check with the user through j5_send_message (expect_reply=true) before retrying with it. It removes the seats' clean, merged worktrees J5 created and keeps every branch and pull request; any other worktree stays, listed in the result with its reason. A member on another machine is archived there: its result is archive_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Reuse client_request_id to retry safely.";
 
 // McpToolAccess reads the calling thread before any tool that needs one, so each of those
 // tools depends on ThreadManagementService whether or not its handler does.

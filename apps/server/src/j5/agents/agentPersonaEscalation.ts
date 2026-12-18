@@ -47,7 +47,7 @@ const encodeScope = Schema.encodeEffect(Schema.fromJsonString(AgentPersonaWaiver
 
 /** The rule every persona launch tool states, in the same words. */
 export const BLOCKED_PERSONA_TOOL_TEXT =
-  "A refused persona stays blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around its limits. Escalate it instead, and retry with allow_once only after it is allowed once.";
+  "A refused persona stays blocked: never recreate it as a custom or plain agent. Escalate its escalation_id, and retry with allow_once only after it is allowed once.";
 
 /** Why a retry's `allow_once` isn't sent to a linked machine that would drop it. */
 export const allowOnceTooOldThere = (machine: string) =>
@@ -56,7 +56,7 @@ export const allowOnceTooOldThere = (machine: string) =>
 /** The retry field on every persona launch tool. */
 export const AllowOnceInput = Schema.String.check(Schema.isNonEmpty()).annotate({
   description:
-    "Only to retry a persona launch the person allowed once: the escalation_id from its refusal. It lifts the one limit named there for this launch only; any later launch is held to the persona's limits again. A text reply never grants it.",
+    "Only to retry a persona launch the person allowed once: its escalation_id. A text reply never grants it.",
 });
 
 /** Why an escalation can't be asked about, granted, or used as asked. */

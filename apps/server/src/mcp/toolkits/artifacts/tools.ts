@@ -26,7 +26,7 @@ const failure = Schema.Union([ArtifactMcpFailure, OrchestratorMcpFailure]);
 
 const ListArtifactsTool = Tool.make("j5_list_artifacts", {
   description:
-    "List durable planning artifacts shared by every thread and agent in the current project, in path order, a page at a time. Narrow the list with prefix; when next_cursor is not null, pass it as cursor for the next page.",
+    "List the project's artifacts in path order, a page at a time. Narrow with prefix; pass a non-null next_cursor as cursor for the next page.",
   parameters: ArtifactListInput,
   success: ArtifactListPage,
   failure,
@@ -56,7 +56,7 @@ const ReadArtifactTool = Tool.make("j5_read_artifact", {
 
 const WriteArtifactTool = Tool.make("j5_write_artifact", {
   description:
-    "Create or replace a durable, user-consumable planning artifact shared across the current project's threads and agents. Use this for plans, specifications, diagrams, and research notes (not source code, build output, logs, scratch files, or ordinary repository documentation). The path is relative to artifacts/ and content must be UTF-8 text; HTML, Markdown, Mermaid, and SVG are supported. Paths under handoffs/ keep history: writing an existing handoff adds your content as a new version at the top of the same file instead of replacing it, so j5_read_artifact on such a path returns a versions header followed by every kept version, newest first.",
+    "Create or replace a durable artifact shared with every thread and agent in the project: plans, specifications, diagrams and research notes, not source code, build output, logs, scratch files or repository docs. path is relative to artifacts/; content is UTF-8 text, such as Markdown, HTML, Mermaid or SVG. Writing an existing path under handoffs/ adds a new version on top instead of replacing it.",
   parameters: ArtifactWriteInput,
   success: ArtifactWriteResult,
   failure,
