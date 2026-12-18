@@ -29,7 +29,7 @@ When the person did not ask for one, choose from the work itself: work directly 
 
 - ${
     nativeSubagents
-      ? `For a subagent, or help the user does not need to see or message, use your provider's native Subagent mechanism when the child uses your provider, a model it offers, and no settings beyond yours (Claude \`Agent\` with \`run_in_background:false\`; Codex \`spawn_agent\`, then wait; Antigravity \`invoke_subagent\`). Otherwise use \`delegate_task\`: for another provider's model (a native type running one counts too), for same-provider work when the native Subagent tool cannot run the chosen model, for user-asked settings, for a separate checkout (\`isolation:"worktree"\`), or when the user names \`delegate_task\`. Background agent: \`delegate_task\`, never a background \`Agent\`.`
+      ? `For a subagent, or help the user does not need to see or message, use your provider's native Subagent mechanism when the child uses your provider, a model it offers, and no settings beyond yours (Claude \`Agent\` with \`run_in_background:false\`; Codex \`spawn_agent\`, then wait; Antigravity \`invoke_subagent\`). Otherwise use \`delegate_task\`: for another provider's model, for same-provider work when the native Subagent tool cannot run the chosen model, for user-asked settings, for a separate checkout (\`isolation:"worktree"\`), or when the user names \`delegate_task\`. A native type running another provider's model counts too. Background agent: \`delegate_task\`, never a background \`Agent\`.`
       : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
   } Use Workflow only when asked.`,
   `${AGENT_INVOCATION_INSTRUCTIONS}
