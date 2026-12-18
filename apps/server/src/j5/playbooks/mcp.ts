@@ -145,7 +145,7 @@ export const playbookTools = [
     ...common,
     parameters: PlaybookReviseRequest,
     description:
-      "Replace your active run's steps after the user asked for it (basis asked) or approved your proposal (basis approved); the reusable playbook is unchanged. Keep the current step's ID if it remains, or name its replacement with stepId. A changed current step goes to assignee, or to you when omitted; pass a matching assignee if its required persona changes." +
+      "Replace your active run's steps after the user asked for it (basis asked) or approved your proposal (basis approved); the reusable playbook is unchanged. Keep the current step's ID if it remains, or name its replacement with stepId. A replaced current step goes to assignee, or to you when omitted; an edited one keeps its holder unless its required persona changes, then pass a matching assignee." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_complete", {

@@ -384,11 +384,9 @@ export const J5SpawnAgentInput = Schema.Struct({
       "A linked J5 machine from t3_environment_links to start it on, with project_id from there or scratch.",
   }),
   // Decoded by SpawnAgentService, so the advertised schema stays one line.
-  linked_spawn: Schema.optional(
-    Schema.Unknown.annotate({
-      description: "Set by a linked J5 machine's server; ignored otherwise.",
-    }),
-  ),
+  linked_spawn: Schema.optional(Schema.Unknown).annotate({
+    description: "Set by a linked J5 machine's server; ignored otherwise.",
+  }),
   client_request_id: Schema.optional(NonEmptyString),
 });
 export type J5SpawnAgentInput = typeof J5SpawnAgentInput.Type;
@@ -489,7 +487,7 @@ const CrewSeatModelSelection = Schema.Struct({
 });
 const CrewSeatWorkspace = J5SpawnWorkspace.annotate({
   description:
-    "shared (your checkout), worktree or existing_worktree, as in j5_spawn_agent. base_ref is pinned to a commit on approval; uncommitted changes are not included.",
+    "shared (your checkout), worktree or existing_worktree, as in j5_spawn_agent. base_ref is pinned to a commit when proposed; uncommitted changes are not included.",
 });
 const CrewSeatReviews = Schema.Array(CrewSeatName)
   .check(Schema.isMinLength(1), Schema.isMaxLength(CREW_SEAT_CAP))
@@ -598,7 +596,7 @@ export const J5StopCrewResult = Schema.Struct({
 });
 
 const J5_STOP_CREW_DESCRIPTION =
-  "Stop every seat of a Crew you command, like a user Stop: running turns are interrupted, queued turns are held until resumed, and PR watches and delegated tasks end. Nothing settles or retires; every seat can be messaged again. A member on another machine is stopped there: its result is stop_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely.";
+  "Stop every seat of a Crew you command, like a user Stop: running turns are interrupted, queued turns are held until a person resumes them or your next message does, which runs after them, and PR watches and delegated tasks end. Nothing settles or retires; every seat can be messaged again. A member on another machine is stopped there: its result is stop_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely.";
 
 export const J5ArchiveResult = Schema.Literals(["archived", "already_archived"]);
 
@@ -689,7 +687,7 @@ export const J5_REQUEST_CREW_MEMBER_DESCRIPTION =
   " Captain-only: a member sends the concern to its Captain. Reuse client_request_id only to retry the same request. Works under every approval policy, including approval policy never.";
 
 const J5_ARCHIVE_CREW_DESCRIPTION =
-  "Retire a whole Crew you command; Crews archive only as a unit. A clean archive completes at once; otherwise it refuses with the facts and a confirmation_token, so check with the user through j5_send_message (expect_reply=true) before retrying with it. It removes the seats' clean, merged worktrees J5 created and keeps every branch and pull request; any other worktree stays, listed in the result with its reason. A member on another machine is archived there: its result is archive_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Reuse client_request_id to retry safely.";
+  "Retire a whole Crew you command; Crews archive only as a unit. A clean archive completes at once; otherwise it refuses with the facts and a confirmation_token, so check with the user through j5_send_message (expect_reply=true) before retrying with it. It removes the seats' clean, merged worktrees J5 created and keeps every branch and pull request; any other worktree J5 created stays, listed in the result with its reason. A member on another machine is archived there: its result is archive_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Reuse client_request_id to retry safely.";
 
 // McpToolAccess reads the calling thread before any tool that needs one, so each of those
 // tools depends on ThreadManagementService whether or not its handler does.

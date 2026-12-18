@@ -56,7 +56,7 @@ An agent learns what it can do from its tools, and it reads a tool's description
 
 ### `j5_list_participants`
 
-**Description:** "Your address book, one project at a time: the project's agents, and the human, with the display name to recognize them by, the participant_id to address them with, the project_id and project_title that place them, and what each accepts (messages, exchanges, urgency). Leave project_id out to list your own project; pass another project's id, from t3_project_list, to list that one. People appear in every listing. Results come a page at a time: your own row first, then the people, then agents with the most recently active first. Narrow a listing with name_contains, or with settled=true or settled=false for settled or active agents. If this server is peered with others, each row also carries `server`: the name of the server the participant lives on, and whether it is this one (`local`), and the result names every server in `servers`; pass a peer server's name as server to list that server's agents instead of this one's. When you're told to message someone by name or role, resolve them here first. Your own row is marked self=true and its project_title is the project you work in; it cannot receive messages or open exchanges from you — use schedule_task if you need a future trigger for yourself. Provider Subagents are not participants: they do not appear here and cannot be messaged. Archived agents are hidden by default; set include_archived=true to see them with archived=true. They cannot receive messages or open Exchanges. The roster changes — after you spawn, archive, unarchive, or delete an agent, call this again instead of reusing a stale listing."
+**Description:** "Your address book, one project at a time: its agents and the people, with the participant_id to address each and what each accepts. Omit project_id for your own project. When you're told to message someone by name or role, resolve them here first. Your own row is marked self=true and cannot be messaged — use schedule_task if you need a future trigger for yourself. Provider Subagents are not participants: they do not appear here and cannot be messaged. Archived agents are hidden unless include_archived=true, and cannot be messaged. If this server is peered with others, each row also carries `server`; pass a peer's name as server to list its agents. Call again after the roster changes instead of reusing a stale listing."
 
 | Input              | Type      | Required | Meaning                                                                  |
 | ------------------ | --------- | -------- | ------------------------------------------------------------------------ |
@@ -185,7 +185,7 @@ Use `action: "unarchive"` to restore the same identity. Old Exchanges remain clo
 
 ### `j5_clear_own_ask`
 
-**Description:** "Withdraw an ask you sent: closes your open exchange without a reply message. Use when the answer already arrived outside the exchange — for example, the human answered you directly in your thread — so the obligation exits their inbox honestly. Only the exchange's sender may clear it; the closure is recorded as sender-cleared, distinct from an answered exchange. Reuse client_request_id to retry safely."
+**Description:** "Withdraw an ask you sent, closing it without a reply, when the answer arrived outside the exchange — for example, the human answered you in your thread. Recorded as sender-cleared. Reuse client_request_id to retry safely."
 
 | Input               | Type       | Required                                        |
 | ------------------- | ---------- | ----------------------------------------------- |
@@ -302,7 +302,7 @@ application storage, never in the sandboxed workspace.
 
 ### `j5_stop_crew`
 
-**Description (contract):** "Stop a Crew you command the way a user Stop does, seat by seat: each seat's running turn is interrupted now, turns already queued behind it, messages you sent it included, are held until a person resumes its queue or the next message reaches it (that message resumes the queue and runs after them, in order), its pull request watches end, and the tasks it delegated stop too. Nothing settles or is retired, and every seat can be messaged again afterwards. Captain-only. Reuse client_request_id to retry safely."
+**Description (contract):** "Stop every seat of a Crew you command, like a user Stop: running turns are interrupted, queued turns are held until a person resumes them or your next message does, which runs after them, and PR watches and delegated tasks end. Nothing settles or retires; every seat can be messaged again. A member on another machine is stopped there: its result is stop_owed while that machine doesn't answer, retried until it lands, or not_followed if this machine no longer follows it: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely."
 
 | Input               | Type              | Required | Meaning                                        |
 | ------------------- | ----------------- | -------- | ---------------------------------------------- |
@@ -320,22 +320,14 @@ participant, so no Captain check applies to it (Bryant, 2026-09-14).
 
 ### `j5_archive_crew`
 
-**Description (contract):** "Retire a whole Crew you command. Crews archive only as a unit; members
-are never retired one by one. Archiving cancels the Crew's active playbook run, so complete it with
-j5_playbook_complete first. A clean archive completes immediately; otherwise the call refuses with
-the facts and a confirmation_token. Before retrying with that token, check with the user through
-j5_send_message with expect_reply=true. Archiving removes the worktrees J5 created for the Crew's
-seats when they are clean, committed, merged, used by no other thread or project, and have no open
-session or terminal, and keeps every branch and pull request. Anything else stays and is listed in
-the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use,
-task_folder (a folder of several repositories, left for the server's storage cleanup), unverified (a
-check could not run), or failed (the removal itself failed). Worktrees from before this existed, the
-Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on
-another machine is archived there; its worktrees there aren't in this result. If that machine
-doesn't answer, its result is archive_owed and the archive is retried until it lands. If this
-machine no longer follows it, its result is not_followed: it may still be running there. Only
-someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay
-readable. Reuse client_request_id to retry safely."
+**Description (contract):** "Retire a whole Crew you command; Crews archive only as a unit. A clean archive completes at once;
+otherwise it refuses with the facts and a confirmation_token, so check with the user through
+j5_send_message (expect_reply=true) before retrying with it. It removes the seats' clean, merged
+worktrees J5 created and keeps every branch and pull request; any other worktree J5 created stays,
+listed in the result with its reason. A member on another machine is archived there: its result is
+archive_owed while that machine doesn't answer, retried until it lands, or not_followed if this
+machine no longer follows it: it may still be running there. Only someone on that machine can
+archive it; linking the machines again doesn't change that. Reuse client_request_id to retry safely."
 
 | Input                | Type              | Required | Meaning                                              |
 | -------------------- | ----------------- | -------- | ---------------------------------------------------- |
