@@ -65,13 +65,12 @@ const common = {
   failureMode: "return" as const,
   dependencies,
 };
-const mutationDescription =
-  " Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained.";
+const mutationDescription = " Reuse client_request_id only to retry this exact call.";
 
 export const playbookTools = [
   Tool.make("j5_playbook_save", {
     description:
-      "Save YAML to the environment library after an Owner approves the full draft in a new chat turn. It is the default location unless the user asks for a workspace-only definition. If owner_required, leave the draft in chat for an Owner to save. Pass expectedDigest from j5_playbook_read for library edits. For a team-folder override, warn that the copy hides later team updates and removal restores the team version, then pass overrideFolder: true after approval. Edit workspace-only playbooks in .j5/playbooks. Identical saves are safe retries.",
+      "Save playbook YAML to the environment library, only after an Owner approves the full draft in a new chat turn. If owner_required, leave the draft in chat for an Owner. Library edits pass expectedDigest from j5_playbook_read. A team-folder override hides later team updates until removed: warn so, then pass overrideFolder: true after approval. Workspace-only playbooks are edited in .j5/playbooks instead.",
     parameters: PlaybookSaveRequest,
     success: PlaybookSaveResponse,
     failure: Failure,
@@ -80,7 +79,7 @@ export const playbookTools = [
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_list", {
     description:
-      "Find playbooks in this environment's libraries and the calling workspace. Invalid definitions include actionable errors. Warnings flag required personas that may need attention before you can do their steps.",
+      "List playbooks in this environment's libraries and your workspace, with errors for invalid ones and warnings about required personas.",
     success: PlaybookDiscovery,
     failure: Failure,
     failureMode: "return",
@@ -92,7 +91,7 @@ export const playbookTools = [
     .annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_read", {
     description:
-      "Read a playbook's current definition, step prompts, required personas, source, and the digest needed to edit with j5_playbook_save. This does not start a run. Use the same name in j5_playbook_start. Check warnings before staffing the run.",
+      "Read a playbook's steps, required personas, source, warnings and edit digest. Does not start a run.",
     parameters: Read,
     success: PlaybookReadResponse,
     failure: Failure,
@@ -108,14 +107,14 @@ export const playbookTools = [
     dependencies: workspaceDependencies,
     parameters: Start,
     description:
-      "Start a named playbook in your own thread and own its saved run. Scheduled turns may start only a playbook named in the configured task prompt. Pass an assignee participant ID to hand the first step to an eligible agent you spawned or a member of a Crew you captain. Omit it to hold the step yourself when eligible. Check requiredPersonas, personaRequestId and personaRequestStatus, and resolve blocked delivery with j5_playbook_assign. Only you advance the run." +
+      "Start a named playbook in your own thread; you own the run and only you advance it. assignee is the participant ID of an eligible Peer Agent you spawned or Crew member you captain, to hand it the first step; a delegate_task child can't hold one. Omit it to hold the step yourself. Check requiredPersonas and personaRequestStatus, and resolve blocked delivery with j5_playbook_assign." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_current", {
     ...common,
     parameters: Current,
     description:
-      "Retrieve your run's saved prompt, holder, delivery status and progress without moving. Omit runId to recover your active (or latest) run after compaction or restart.",
+      "Get your run's current prompt, holder, delivery status and progress without moving. Omit runId for your active or latest run, such as after compaction.",
   })
     .annotate(Tool.Readonly, true)
     .annotate(Tool.Destructive, false)
@@ -125,42 +124,42 @@ export const playbookTools = [
     ...common,
     parameters: Next,
     description:
-      "Advance one step in the saved step order and retrieve its prompt. Pass an eligible assignee participant ID for the step, or omit it to hold the step yourself when eligible. expectedStepId must equal your current step. At the last step, use j5_playbook_complete. A required checkpoint needs a summary of the finished work; approval_pending means stop and wait for a person to answer." +
+      "Advance one step and get its prompt. expectedStepId must be your current step; assignee hands the new step on as in j5_playbook_assign, or omit it to hold it. A required checkpoint needs a summary; approval_pending means stop and wait for a person. At the last step, use j5_playbook_complete." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_back", {
     ...common,
     parameters: Movement,
     description:
-      "Move back one step in the saved step order and retrieve its saved prompt. Pass an eligible assignee participant ID for the step, or omit it to hold the step yourself when eligible. This changes progress only; it does not undo work or file edits. expectedStepId guards against stale calls." +
+      "Move back one step and get its prompt; work and file edits stay. expectedStepId must be your current step; assignee as in j5_playbook_next." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_assign", {
     ...common,
     parameters: Movement,
     description:
-      "Hand the current step to an eligible assignee participant ID, or omit it to take the step back when eligible. Use this to staff a blocked step or replace a pending hand-off. expectedStepId guards against a stale assignment." +
+      "Hand the current step to an eligible assignee participant ID (a Peer Agent you spawned or Crew member you captain, not a delegate_task child), or omit assignee to take it back, such as to staff a blocked step or replace a pending hand-off." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_revise", {
     ...common,
     parameters: PlaybookReviseRequest,
     description:
-      "Replace only your active run's steps after the user explicitly asked for the change (basis asked) or approved your proposal (basis approved). Preserve its title and purpose. expectedStepId guards against stale calls. If the current step ID remains, keep it; otherwise supply stepId naming its replacement. This never changes the reusable playbook. For a changed current step, assignee optionally names an eligible local agent; omit it to assign the owner. Editing the same step keeps its holder unless its required persona changes; then pass a matching assignee to reassign it in the revision." +
+      "Replace your active run's steps after the user asked for it (basis asked) or approved your proposal (basis approved); the reusable playbook is unchanged. Keep the current step's ID if it remains, or name its replacement with stepId. A replaced current step goes to assignee, or to you when omitted; an edited one keeps its holder unless its required persona changes, then pass a matching assignee." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_complete", {
     ...common,
     parameters: Finish,
     description:
-      "Mark the playbook completed after every required outcome and checkpoint is satisfied. A required checkpoint needs a summary and refuses with approval_pending until a person approves. expectedStepId guards against stale completion. End by reporting the result, verification, and remaining limitations." +
+      "Complete the run once every required outcome and checkpoint is satisfied. A required checkpoint needs a summary and refuses with approval_pending until a person approves. Then report the result, verification and remaining limitations." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
   Tool.make("j5_playbook_cancel", {
     ...common,
     parameters: Mutation,
     description:
-      "Cancel your run and request Stop on its current holder when another agent holds it. The result records the Stop outcome. Stop other agents you assigned with t3_thread_interrupt (stop: true) or task_cancel for delegated tasks. Report any worker the platform could not stop." +
+      "Cancel your run and request Stop on its current holder if another agent holds it. Stop other agents you assigned with t3_thread_interrupt (stop: true) or task_cancel, and report any the platform could not stop." +
       mutationDescription,
   }).annotate(McpSchema.EnabledWhen, hiddenFromOutsideClients),
 ] as const;

@@ -36,7 +36,7 @@ export const AuthorThreads = Schema.Array(ThreadId)
   .check(Schema.isMinLength(1), Schema.isMaxLength(32))
   .annotate({
     description:
-      "Only with a persona that j5_list_personas marks independent_reviewer: the threads whose work it reviews. Omit when that is your own work and your delegate_task subagents'. The server prefers a model none of them ran on.",
+      "independent_reviewer personas only: the threads whose work it reviews, when not yours.",
   });
 
 /**
@@ -48,7 +48,7 @@ export const J5DelegateTaskInput = Schema.Struct({
   ...OrchestratorMcpDelegateTaskInput.fields,
   persona: Schema.optional(AgentPersonaId).annotate({
     description:
-      "Persona ID to run the child as, taken from an @persona:ID mention or the Settings → Agent Setup library. The server applies its instructions, model route, reasoning, and runtime policy. Omit target and runtimeMode when passing persona, except target.environmentId to run it on a peered J5 machine.",
+      "Persona ID from an @persona:ID mention or j5_list_personas. Omit target and runtimeMode with it, except target.environmentId for a peered J5 machine.",
   }),
   authorThreads: Schema.optional(AuthorThreads),
   allow_once: Schema.optional(AllowOnceInput),
@@ -62,9 +62,9 @@ export type J5DelegateTaskInput = typeof J5DelegateTaskInput.Type;
  * fallback.
  */
 export const J5_DELEGATE_TASK_DESCRIPTION =
-  "Create a subagent, the first of the two ways to get help (the second is a Crew member): start one child agent with only `task`. No parent history. Pass persona=ID when the user writes @persona:ID or asks for a persona by name, or when a persona from j5_list_personas fits the work: the server pins that persona's instructions, provider, model, reasoning, and runtime policy, so omit target and runtimeMode. To run the persona on a peered J5 machine, pass only target.environmentId. A persona the user named with @persona:ID in the message that started this turn runs as saved; one you pick yourself uses only its models the project's Models for custom members checks, and is refused if it needs more access than you run with. " +
+  "Create a subagent, the first of the two ways to get help (the second is a Crew member): start one child agent with only `task`, no parent history. Pass persona=ID when the user writes @persona:ID or asks for a persona by name, or when a persona from j5_list_personas fits the work: the server applies its configuration, so omit target and runtimeMode. If that call fails, report the error instead of substituting a plain child. " +
   BLOCKED_PERSONA_TOOL_TEXT +
-  " For a persona j5_list_personas marks independent_reviewer, the server prefers a model that didn't write the work: yours and your delegate_task children's unless authorThreads names other threads. Give the persona a self-contained task, and if that call fails, report the error instead of substituting a plain child. Without persona, this is a plain J5-tracked child for cross-provider work, for same-provider work the native subagent tool cannot run, or for work the user wants tracked as a J5 task; for an ordinary subagent request, use your provider's native subagent mechanism instead. Without persona the child's model and reasoning level, inherited ones included, must be ones the project's Models for custom members lists allow; a refusal lists the eligible ones to retry with in `target`. Separate checkout or PR per child: `isolation:'worktree'`. Keep `taskId` for `task_status` and `task_cancel`. No secrets in `task`.";
+  " Without persona, this is a J5-tracked child for cross-provider work, same-provider work the native subagent tool cannot run, or work the user wants tracked; for an ordinary subagent request, use your provider's native subagent mechanism instead. A plain child's model must be one Models for custom members allows; a refusal lists the eligible ones. Separate checkout or PR per child: `isolation:'worktree'`. Keep `taskId` for `task_status` and `task_cancel`. No secrets in `task`.";
 
 /** J5's delegate_task: the upstream tool with the persona extension, registered in place of it. */
 export const J5DelegateTaskTool = Tool.make("delegate_task", {

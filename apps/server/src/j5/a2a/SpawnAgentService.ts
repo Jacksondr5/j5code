@@ -90,7 +90,7 @@ import {
   outsideSpawnNeedsProject,
 } from "./mcp/outsideAgent.ts";
 import type { J5SpawnAgentInput } from "./mcp/tools.ts";
-import { J5SpawnAgentResult, type J5LinkedSpawnFacts } from "./mcp/spawnContracts.ts";
+import { J5LinkedSpawnFacts, J5SpawnAgentResult } from "./mcp/spawnContracts.ts";
 
 import * as RequestReplayService from "./RequestReplayService.ts";
 import * as SpawnWorkspace from "./spawnWorkspace.ts";
@@ -370,13 +370,15 @@ const preflightSpawnUploads = Effect.fn("j5.a2a.mcp.preflightSpawnUploads")(func
   );
 });
 
+const decodeLinkedSpawnFacts = Schema.decodeUnknownOption(J5LinkedSpawnFacts);
+
 /** A spawn a linked J5 server makes for one of its agents: the agent its header names, the facts it sent. */
 const linkedSpawner = Effect.fn("j5.a2a.mcp.linkedSpawner")(function* (
   client: McpClientCaller,
   input: J5SpawnAgentInput,
 ) {
   const sender = client.senderThread;
-  const facts = input.linked_spawn;
+  const facts = Option.getOrUndefined(decodeLinkedSpawnFacts(input.linked_spawn));
   if (sender === undefined || facts === undefined)
     return yield* stateError(
       "A linked machine starts an agent here only for one of its own agents, and this call named none.",

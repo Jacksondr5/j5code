@@ -47,21 +47,21 @@ it.each([
     tool: J5DelegateTaskTool,
     field: "persona",
     description:
-      "Persona ID to run the child as, taken from an @persona:ID mention or the Settings → Agent Setup library. The server applies its instructions, model route, reasoning, and runtime policy. Omit target and runtimeMode when passing persona, except target.environmentId to run it on a peered J5 machine.",
+      "Persona ID from an @persona:ID mention or j5_list_personas. Omit target and runtimeMode with it, except target.environmentId for a peered J5 machine.",
   },
   {
     name: "j5_spawn_agent.persona",
     tool: J5SpawnAgentTool,
     field: "persona",
     description:
-      "Persona id from j5_list_personas. The spawn runs with that persona's instructions and access level. Omit provider, model, and reasoning to let the server choose from the persona's ordered entries; set them only to pin one of those entries.",
+      "Persona id from j5_list_personas. Omit provider, model and reasoning to let the server pick its entry.",
   },
   {
     name: "j5_spawn_agent.environment_id",
     tool: J5SpawnAgentTool,
     field: "environment_id",
     description:
-      "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
+      "A linked J5 machine from t3_environment_links to start it on, with project_id from there or scratch.",
   },
 ])("publishes $name in the serialized MCP schema", ({ tool, field, description }) => {
   const schema = JSON.parse(JSON.stringify(advertisedJsonSchema(tool))) as {
